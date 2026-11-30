@@ -259,12 +259,15 @@ fi
 
 # ---- SSH -------------------------------------------------------------------------
 section "SSH"
-if [ -d "$BU/ssh" ]; then
-    if same_file "$HOME/.ssh/config" "$BU/ssh/config"; then good "~/.ssh/config is the repo's ssh/config"
+# ENV_SSH_ENV_DIR (set by an overlay repo that owns ~/.ssh) moves the SSH
+# config out of env; check against that repo's ssh/, as /env-ssh does.
+SSH_REPO="${ENV_SSH_ENV_DIR:-$BU}"
+if [ -d "$SSH_REPO/ssh" ]; then
+    if same_file "$HOME/.ssh/config" "$SSH_REPO/ssh/config"; then good "~/.ssh/config is the repo's ssh/config"
     else warn "~/.ssh/config is not the repo's. Fix: ./setup-env.sh --only ssh (or the /env-ssh skill)"; fi
-    if [ -L "$HOME/.ssh/config.d" ] && [ "$(phys "$HOME/.ssh/config.d")" = "$(phys "$BU/ssh/config.d")" ]; then good "~/.ssh/config.d is the repo's ssh/config.d"
+    if [ -L "$HOME/.ssh/config.d" ] && [ "$(phys "$HOME/.ssh/config.d")" = "$(phys "$SSH_REPO/ssh/config.d")" ]; then good "~/.ssh/config.d is the repo's ssh/config.d"
     else warn "~/.ssh/config.d is not the repo's. Fix: ./setup-env.sh --only ssh"; fi
-    [ -f "$BU/ssh/config.d/local.conf" ] && good "local.conf (your user/key) present" \
+    [ -f "$SSH_REPO/ssh/config.d/local.conf" ] && good "local.conf (your user/key) present" \
         || warn "ssh/config.d/local.conf missing: ssh will use your login name. Fix: ./setup-env.sh --only ssh"
 fi
 if [ -d "$HOME/.ssh" ]; then
