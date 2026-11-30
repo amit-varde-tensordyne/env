@@ -117,6 +117,12 @@ jobs:
       - name: tool manifest and change log
         run: ./tests/test-setup-env-tools.sh
 
+      # Every /gu-* skill runs ~/.claude/skills/gu-common/bin/gu. gu-common has no
+      # SKILL.md, so it must be linked as a helper kit, and env-doctor must say so
+      # when it is not.
+      - name: Claude skills and the gu-common helper are linked
+        run: ./tests/test-claude-skill-links.sh
+
       # The alias file defines shell functions. zsh expands aliases at parse
       # time, so a pre-existing alias of one of those names aborts the rest of
       # the file. This proves the guard holds and that no rc template collides.

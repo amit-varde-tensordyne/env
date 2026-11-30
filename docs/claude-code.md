@@ -54,8 +54,9 @@ inside a repo you are working in — only user-level config counts.
 1. **Recommended:** `~/.claude` is a symlink to `<env-repo>/claude/`. Settings,
    skills, and a local `settings.local.json` all live in the repo working tree
    (local file stays untracked).
-2. **Alternative:** `~/.claude` is a normal directory; `settings.json` and each
-   skill folder are **links** into the repo.
+2. **Alternative:** `~/.claude` is a normal directory; `settings.json`, each
+   skill folder and each helper kit the skills call (`gu-common`) are **links**
+   into the repo.
 
 `env-doctor` reports which layout you have and whether settings match the repo.
 
@@ -186,6 +187,8 @@ In the **Claude Code settings and skills** section, `env-doctor` reports:
 
 - Whether `~/.claude` is the repo's `claude/` folder or linked files
 - Skill front matter and broken skill links
+- Whether the `gu-common` helper is linked (`FAIL` when missing: every `/gu-*`
+  skill runs `~/.claude/skills/gu-common/bin/gu`)
 - **Code Mode** on/off and which layer set it
 - **`claude` version** versus 2.1.323
 

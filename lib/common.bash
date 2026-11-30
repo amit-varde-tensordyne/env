@@ -313,6 +313,17 @@ link_to() {
     ln -s "$target" "$link" && { ok "Linked $link -> $target"; setup_log "LINK $link -> $target"; }
 }
 
+# claude_skill_kind DIR -> "skill" when DIR has a SKILL.md; "helper" when it is a
+# shared kit that skills call by path under ~/.claude/skills (gu-common: every
+# /gu-* skill runs ~/.claude/skills/gu-common/bin/gu and reads its CONVENTIONS.md),
+# marked by a CONVENTIONS.md or a bin/ folder; nothing for anything else (synced/
+# and other app folders). setup-env.sh links both kinds; env-doctor checks both.
+claude_skill_kind() {
+    if [ -f "$1/SKILL.md" ]; then echo skill
+    elif [ -f "$1/CONVENTIONS.md" ] || [ -d "$1/bin" ]; then echo helper
+    fi
+}
+
 # env_conf_get KEY [FILE]  -> the value of KEY in env.conf, or nothing.
 # Parsed with sed, never sourced: a config file must not be able to run
 # commands. Strips a trailing comment, surrounding quotes and trailing spaces.
@@ -745,7 +756,8 @@ do_claude() {
     need_checkout || return 0
     # Skills live in the repo's claude/skills/. When ~/.claude is a symlink to the
     # repo's claude/ folder (the normal setup), settings and skills are already in
-    # place. Otherwise link settings.json and each skill individually.
+    # place. Otherwise link settings.json, each skill and each helper kit (gu-common)
+    # individually.
     local CLAUDE_HOME="$HOME/.claude" skill
     if [ -L "$CLAUDE_HOME" ] && [ "$(cd "$CLAUDE_HOME" 2>/dev/null && pwd -P)" = "$(cd "$ENV_DIR/claude" 2>/dev/null && pwd -P)" ]; then
         ok "~/.claude is the repo's claude/ folder; settings and skills are already in place"
@@ -762,8 +774,9 @@ do_claude() {
             fi
         fi
         for skill in "$ENV_DIR"/claude/skills/*/; do
-            [ -f "$skill/SKILL.md" ] || continue      # skips synced/ and other app folders
             skill="${skill%/}"
+            # Skills and the helper kits they call (gu-common); skips synced/ and other app folders
+            [ -n "$(claude_skill_kind "$skill")" ] || continue
             link_to "$skill" "$CLAUDE_HOME/skills/$(basename "$skill")"
         done
     fi

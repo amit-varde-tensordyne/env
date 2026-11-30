@@ -10,8 +10,12 @@ Shared **user** settings (permissions, sandbox, [Code Mode](claude-code.md) defa
 live in `claude/settings.json`, not in individual skills.
 
 `setup-env.sh` links every folder that contains a `SKILL.md`, and `env-doctor`
-checks that each one has `name` and `description` front matter. `claude/skills/synced/`
-is managed by your Claude account, not by this repo, so it is left alone.
+checks that each one has `name` and `description` front matter. It also links
+**helper kits**: folders without a `SKILL.md` that skills run by path, marked by a
+`CONVENTIONS.md` or a `bin/` folder. Today that is `gu-common`: every `/gu-*` skill
+runs `~/.claude/skills/gu-common/bin/gu`, so `env-doctor` reports a missing
+`gu-common` link as `FAIL`. `claude/skills/synced/` is managed by your Claude
+account, not by this repo, so it is left alone.
 
 Skills are grouped by the job they do. Type the example in Claude Code (or
 Cursor's agent chat); a skill with no argument asks what you want first.

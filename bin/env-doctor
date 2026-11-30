@@ -7,7 +7,8 @@
 #   Checks that everything setup-env.sh wires up is still in place: the shell
 #   startup line and PATH, .env.host and WORK, the git/curl/gh/sqlite3
 #   prerequisites, ~/.claude settings and skills (each SKILL.md must have a
-#   name and description), Claude Code Mode (see docs/claude-code.md),
+#   name and description) and the helper kits they call such as gu-common,
+#   Claude Code Mode (see docs/claude-code.md),
 #   the ~/.ssh links and permissions, Cursor settings and
 #   IDE mode, the Desktop shortcuts for WORK, and which dev tools are installed.
 #   It changes nothing. Every problem line says how to fix it.
@@ -137,7 +138,20 @@ n_skills=0; n_bad=0; n_unlinked=0; unlinked=""
 for d in "$BU"/claude/skills/*/; do
     [ -d "$d" ] || continue
     d="${d%/}"; name="$(basename "$d")"
-    [ -f "$d/SKILL.md" ] || continue                  # helper folders (gu-common, synced) are not skills
+    kind="$(claude_skill_kind "$d")"
+    if [ "$kind" = helper ]; then
+        # A shared kit the skills run by path (gu-common): without its link every
+        # skill that uses it fails with "No such file or directory".
+        if [ "$CLAUDE_VIA_DIR" -eq 1 ] || [ "$(phys "$CH/skills/$name")" = "$(phys "$d")" ]; then
+            good "skill helper $name reachable from ~/.claude/skills"
+        elif [ ! -e "$CH/skills/$name" ]; then
+            fail "skill helper $name not linked into ~/.claude/skills (the skills that call ~/.claude/skills/$name fail). Fix: ./setup-env.sh --only claude"
+        else
+            warn "~/.claude/skills/$name is not the repo's $name (a copy goes stale). Fix: ./setup-env.sh --only claude"
+        fi
+        continue
+    fi
+    [ "$kind" = skill ] || continue                   # synced/ and other app folders are not skills
     n_skills=$((n_skills + 1))
     # Front matter: first line ---, then name: and description: before the closing ---
     if ! awk 'NR==1 && $0!="---"{exit} NR>1 && /^---$/{done=1; exit} /^name:/{n=1} /^description:/{d=1} END{exit !(done && n && d)}' "$d/SKILL.md"; then
