@@ -41,6 +41,7 @@ INSTALL_ORDER=(
 
   # 8. CLI, terminal, IDEs
   gh
+  shellcheck
   iterm2
   cursor
   vscode

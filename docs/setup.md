@@ -138,6 +138,11 @@ command kit, `setup-env.sh`, `bootstrap.sh` and `env.sh`. It is pinned at
 is red from the start gets ignored. Raising it to `warning` means triaging those
 first.
 
+To run the same gate before you push, install the linter with `env-install
+shellcheck` and run the `shellcheck` command from the **lint** step of
+`.github/workflows/ci.yml` (that workflow holds the file list; there is no second
+copy of it to drift).
+
 **test** (Ubuntu and macOS, both to completion even if one fails) runs:
 
 - `tests/check-helper-drift.sh` — the helpers `bootstrap.sh` carries must match
@@ -360,6 +365,7 @@ python` when you want the same stack as the rest of the tools.
 |  |  | (`pyenv`, `python` and `nvm` need `--allow-destructive` to reinstall; see above) |
 | `vim` | brew | package manager (root) |
 | `gh` | brew | official release tarball in `~/.local/share/gh`, linked from `~/.local/bin` (no root) |
+| `shellcheck` | brew | package manager (root); `ShellCheck` on Fedora/EPEL. The linter the [CI](#ci) gate runs |
 | `claude` | brew cask | Anthropic's installer script, under `~/.local` |
 | `macvim`, `docker`, `iterm2`, `cursor`, `vscode` | brew casks | skipped; it prints where to get it |
 

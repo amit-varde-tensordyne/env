@@ -277,6 +277,8 @@ linux_pkg() {
     case "$(pkg_mgr 2>/dev/null):$1" in
         dnf:sqlite3|yum:sqlite3|pacman:sqlite3) echo sqlite ;;
         dnf:vim|yum:vim)                        echo vim-enhanced ;;
+        # Fedora and EPEL keep the upstream capitalisation.
+        dnf:shellcheck|yum:shellcheck)          echo ShellCheck ;;
         *)                                      echo "$1" ;;
     esac
 }
