@@ -53,8 +53,8 @@ Already have a clone? Run `./setup-env.sh` (or `./bootstrap.sh`) from inside it.
 `setup-env.sh` loads `lib/common.bash` and will not run as a lone downloaded file.
 
 `setup-env.sh` asks before each step, backs up any real file or folder it
-replaces (`<file>.bak-<timestamp>`), and is safe to re-run. A link it re-points
-is not backed up; the change log (`~/.setup-env.log`) records the old target.
+replaces (`<file>.bak-<timestamp>`, then `-1`, `-2` if that name is taken), and
+is safe to re-run. A link it re-points is not backed up; the change log (`~/.setup-env.log`) records the old target.
 Skill backups go to `~/.claude/skills-backup/`, not `~/.claude/skills/`, where
 Claude would load them as duplicate skills (`env-doctor` warns about any left there).
 
@@ -167,6 +167,12 @@ first.
   skill and the `gu-common` helper kit into `~/.claude/skills`, moves a replaced
   folder to `~/.claude/skills-backup/` with its contents, and `env-doctor`
   flags an unlinked helper kit or a leftover `*.bak-*`
+- `tests/test-backup-names.sh` — two backups of one file in the same second get
+  `.bak-<timestamp>` and `.bak-<timestamp>-1`, so the second never overwrites
+  the first (`backup()` and `link_to()` in `lib/common.bash`)
+- `tests/test-doctor-repo-kind.sh` — `env-doctor` reports a clone, a submodule
+  (whose `.git` is a file) and a plain copy correctly, and does not take a copy
+  inside another repo for a clone
 - `tests/test-bootstrap.sh` — `bootstrap.sh`'s prompts through a pseudo-terminal
   against a local bare repo and a fake `gh` (needs `expect`)
 - `tests/test-create-cursor-shortcut.sh` — macOS only

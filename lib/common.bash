@@ -302,7 +302,22 @@ setup_log() {
     printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >> "$f" 2>/dev/null || true
 }
 
-backup() { [ -e "$1" ] || [ -L "$1" ] || return 0; cp -P "$1" "$1.bak-$STAMP" && { ok "Backed up $1 -> $1.bak-$STAMP"; setup_log "BACKUP $1 -> $1.bak-$STAMP"; }; }
+# bak_name PATH -> PATH.bak-STAMP, or PATH.bak-STAMP-N (N = 1, 2, ...) when that
+# name is taken. Two backups of one file in the same second (an overlay repo
+# running setup-env.sh and then backing up the same ~/.zshrc) must not overwrite
+# each other: the first one holds the only copy of the original.
+bak_name() {
+    local b="$1.bak-$STAMP" n=1
+    [ -e "$b" ] || [ -L "$b" ] || { printf '%s\n' "$b"; return; }
+    while [ -e "$b-$n" ] || [ -L "$b-$n" ]; do n=$((n + 1)); done
+    printf '%s\n' "$b-$n"
+}
+
+backup() {
+    [ -e "$1" ] || [ -L "$1" ] || return 0
+    local dest; dest="$(bak_name "$1")"
+    cp -P "$1" "$dest" && { ok "Backed up $1 -> $dest"; setup_log "BACKUP $1 -> $dest"; }
+}
 
 # link_to TARGET LINK [BACKUP_DIR]  -> make LINK a symlink to TARGET.
 # - LINK already a symlink: re-point it. No backup file: the old target is in the
@@ -321,8 +336,8 @@ link_to() {
         return
     fi
     if [ -e "$link" ]; then
-        dest="$link.bak-$STAMP"
-        if [ -n "$bdir" ]; then mkdir -p "$bdir" || return 1; dest="$bdir/$(basename "$link").bak-$STAMP"; fi
+        dest="$(bak_name "$link")"
+        if [ -n "$bdir" ]; then mkdir -p "$bdir" || return 1; dest="$(bak_name "$bdir/$(basename "$link")")"; fi
         mv "$link" "$dest" || { warn "Could not move $link aside; left it alone"; return 1; }
         ok "Backed up $link -> $dest"; setup_log "BACKUP $link -> $dest"
     fi
