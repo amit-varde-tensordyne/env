@@ -331,5 +331,131 @@ pr_repo_args() {      # pass-through "--repo X" when given; sets REPO_ARGS array
   done
 }
 
+# ---------- worktrees and merge state (shared with cmd/worktree.sh, cmd/br.sh) ----------
+# Any toplevel of a repo lists every worktree of it, so these take a main checkout or
+# any linked worktree. wt_merge_note is the kit's single answer to "is this branch's
+# work already in the default branch": cmd/br.sh and cmd/worktree.sh must not diverge.
+
+wt_main() {           # $1 any toplevel in the repo -> the main worktree path
+  local line
+  while IFS= read -r line; do
+    case "$line" in
+      worktree\ *) printf '%s\n' "${line#worktree }"; return 0 ;;
+    esac
+  done < <(git -C "$1" worktree list --porcelain 2>/dev/null)
+  die "worktree: not a git repo: $1"
+}
+
+wt_checked_out() {    # $1 main, $2 branch -> path if that branch is checked out
+  local main="$1" branch="$2" line path=""
+  while IFS= read -r line; do
+    case "$line" in
+      worktree\ *) path=${line#worktree } ;;
+      branch\ *) [ "$line" = "branch refs/heads/$branch" ] && { printf '%s\n' "$path"; return 0; } ;;
+    esac
+  done < <(git -C "$main" worktree list --porcelain 2>/dev/null)
+  return 1
+}
+
+wt_fetch_from() {     # $1 main, $2 ref. Fetch only remote-tracking refs (origin/main).
+  local main="$1" from="$2" remote br
+  case "$from" in
+    */*)
+      remote=${from%%/*}
+      br=${from#*/}
+      G "$main" remote get-url "$remote" >/dev/null || return 0
+      GIT_TERMINAL_PROMPT=0 git -C "$main" fetch --quiet "$remote" "$br" \
+        || die "worktree: fetch $from failed (network/sandbox?)"
+      ;;
+  esac
+}
+
+wt_default_from() {   # $1 main -> start ref for a new branch. No network.
+  local main="$1" def
+  def=$(git -C "$main" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##')
+  if [ -n "$def" ] && git -C "$main" rev-parse --verify --quiet "refs/remotes/origin/$def" >/dev/null; then
+    printf '%s\n' "origin/$def"
+    return 0
+  fi
+  def=$(git -C "$main" symbolic-ref --short HEAD 2>/dev/null || true)
+  if [ -n "$def" ]; then printf '%s\n' "$def"; return 0; fi
+  if git -C "$main" rev-parse --verify --quiet refs/heads/main >/dev/null; then
+    printf '%s\n' main
+    return 0
+  fi
+  die "worktree: pass --from; no default branch"
+}
+
+wt_default() {        # $1 main -> WT_DEF (default branch) and WT_DEFREF (origin/<def> when it exists)
+  WT_DEF=$(git -C "$1" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's#^origin/##')
+  [ -z "$WT_DEF" ] && WT_DEF=$(git -C "$1" symbolic-ref --short HEAD 2>/dev/null || true)
+  WT_DEFREF=$WT_DEF
+  if [ -n "$WT_DEF" ] && git -C "$1" rev-parse --verify --quiet "refs/remotes/origin/$WT_DEF" >/dev/null; then
+    WT_DEFREF="origin/$WT_DEF"
+  fi
+}
+
+wt_gh_prs() {         # $1 main, $2 out file: "<head branch> <head sha> <number> <OPEN|MERGED|CLOSED>" (newest first)
+  if ! ( cd "$1" && ghq pr list --state all --limit 200 --json headRefName,headRefOid,number,state \
+          --jq '.[] | "\(.headRefName) \(.headRefOid) \(.number) \(.state)"' ) >"$2"; then
+    warn "worktree: GitHub lookup failed for $(basename "$1"); PRs and squash merges are not shown"
+    : >"$2"
+  fi
+}
+
+wt_pr_of() {          # $1 pr file, $2 branch, $3 state -> newest PR number in that state, or nothing
+  [ -n "$1" ] && [ -s "$1" ] || return 0
+  awk -v b="$2" -v st="$3" '$1 == b && $4 == st { print $3; exit }' "$1"
+}
+
+wt_merge_note() {     # $1 main, $2 branch, $3 file from wt_gh_prs or "" -> one merge note, or nothing
+  local main="$1" br="$2" ghf="$3" tip b sha num st
+  wt_default "$main"
+  [ -n "$WT_DEF" ] && [ "$br" != "$WT_DEF" ] || return 0
+  tip=$(git -C "$main" rev-parse --verify --quiet "refs/heads/$br") || return 0
+  # A branch still at the default tip has no work of its own yet: not "merged".
+  if [ "$tip" != "$(git -C "$main" rev-parse --verify --quiet "$WT_DEFREF")" ] \
+      && git -C "$main" merge-base --is-ancestor "$tip" "$WT_DEFREF" 2>/dev/null; then
+    echo merged; return 0
+  fi
+  if [ -n "$ghf" ] && [ -s "$ghf" ]; then
+    while read -r b sha num st; do
+      [ "$b" = "$br" ] && [ "$st" = MERGED ] || continue
+      # The tip is the PR head, or behind it: everything local went into the PR.
+      if [ "$sha" = "$tip" ] || git -C "$main" merge-base --is-ancestor "$tip" "$sha" 2>/dev/null; then
+        echo "merged(#$num)"
+      else
+        echo "pr-merged(#$num)+local"
+      fi
+      return 0
+    done <"$ghf"
+  fi
+  if git -C "$main" config "branch.$br.merge" >/dev/null 2>&1 \
+      && ! git -C "$main" rev-parse --verify --quiet "refs/heads/$br@{u}" >/dev/null 2>&1; then
+    echo upstream-gone
+  fi
+}
+
+wt_lock_stale() {     # $1 main. A lock copied before the commondir fix does not cover linked worktrees.
+  local top="$1" hook
+  [ -n "$(lock_level "$top")" ] || return 0
+  hook="$(commondir "$top")/gu-lock/hooks/reference-transaction"
+  if [ -f "$hook" ] && ! grep -q commondir "$hook"; then
+    warn "lock hook is old and does not cover linked worktrees; unlock and lock this repo again"
+  fi
+}
+
+wt_is_merged() {      # $1 main, $2 branch, $3 pr file -> prints the merge note when the branch's work is merged
+  local main="$1" br="$2" note
+  note=$(wt_merge_note "$main" "$br" "$3")
+  # A branch that was never pushed and is behind main has no commits of its own yet: not "merged".
+  if [ "$note" = merged ] && ! git -C "$main" show-ref --verify --quiet "refs/remotes/origin/$br" \
+      && ! git -C "$main" config "branch.$br.merge" >/dev/null 2>&1; then
+    return 1
+  fi
+  case "$note" in merged|merged\(#*\)) echo "$note"; return 0 ;; esac
+  return 1
+}
+
 # ---------- formatting ----------
 kv() { printf '%s: %s\n' "$1" "${2:--}"; }
