@@ -159,6 +159,10 @@ first.
   hook in linked worktrees, against a throwaway repo
 - `tests/test-gu-fork.sh` — `gu fork` wire, status, pull, land, send and take
   against a throwaway original and fork
+- `tests/test-claude-skill-links.sh` — `setup-env.sh`'s claude step links every
+  skill and the `gu-common` helper kit into `~/.claude/skills`, moves a replaced
+  folder to `~/.claude/skills-backup/` with its contents, and `env-doctor`
+  flags an unlinked helper kit or a leftover `*.bak-*`
 - `tests/test-bootstrap.sh` — `bootstrap.sh`'s prompts through a pseudo-terminal
   against a local bare repo and a fake `gh` (needs `expect`)
 - `tests/test-create-cursor-shortcut.sh` — macOS only

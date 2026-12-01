@@ -82,7 +82,7 @@ host config.
 | `bootstrap.sh` | Entry point: asks for `WORK`, fetches the repo, runs `setup-env.sh` |
 | `setup-env.sh` | The installer: pre-commit hook, shell rc, SSH, Claude Code, Cursor, dotfiles, tools and shortcuts |
 | `tools/` | `install.sh` orchestrator + `install_<name>.sh` per tool (macOS and Linux); shell: `env-install`, `pydev-install` |
-| `tests/` | Standalone bash scripts, each in a throwaway `HOME` and `WORK` with no network. `check-helper-drift.sh` keeps `bootstrap.sh` honest; the rest cover the tool manifest, `gu worktree`, `gu fork`, the bootstrap prompts and the Cursor shortcut ([CI](docs/setup.md#ci)) |
+| `tests/` | Standalone bash scripts, each in a throwaway `HOME` and `WORK` with no network. `check-helper-drift.sh` keeps `bootstrap.sh` honest; the rest cover the tool manifest, the Claude skill links, `gu worktree`, `gu fork`, the bootstrap prompts and the Cursor shortcut ([CI](docs/setup.md#ci)) |
 | `bin/` | Commands, on `PATH` |
 | `lib/` | Shell modules (`init-*.bash` load automatically) and shared libraries: `common.bash`, `scan-patterns.bash` |
 | `alias` | Aliases and small functions |
