@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # -----------------------------------------------------------------------------
 # File: env/tests/test-backup-names.sh
-# Description: backup() and link_to() never overwrite an earlier backup made in
-#              the same second.
+# Description: backup(), move_aside() and link_to() never overwrite an earlier
+#              backup made in the same second.
 # -----------------------------------------------------------------------------
 # An overlay repo runs setup-env.sh (which replaces ~/.zshrc and backs it up to
 # ~/.zshrc.bak-STAMP), then backs up ~/.zshrc again before appending its own
@@ -32,6 +32,8 @@ check() {
   if eval "$2"; then echo "  ok   $1"; pass=$((pass + 1))
   else echo "  FAIL $1"; fail=$((fail + 1)); fi
 }
+# contains TEXT NEEDLE: true when TEXT has NEEDLE
+contains() { case "$1" in *"$2"*) return 0 ;; esac; return 1; }
 
 echo "backup(): same file twice in one second"
 rc="$HOME/.zshrc"
@@ -59,6 +61,32 @@ link_to "$T/target" "$HOME/skills/demo" "$HOME/skills-backup" >/dev/null
 check "earlier backup untouched"         '[ "$(cat "$HOME/skills-backup/demo.bak-$STAMP/marker")" = keep ]'
 check "new backup gets -1"               '[ "$(cat "$HOME/skills-backup/demo.bak-$STAMP-1/marker")" = new ]'
 check "link points at the target"        '[ "$(readlink "$HOME/skills/demo")" = "$T/target" ]'
+
+echo "move_aside(): a folder is moved, not copied, and the first one is kept"
+mkdir -p "$HOME/.pyenv/versions/3.11.8"
+echo first > "$HOME/.pyenv/marker"
+move_aside "$HOME/.pyenv" >/dev/null
+check "the tree is gone from its own path"   '[ ! -e "$HOME/.pyenv" ]'
+check "and is intact in the backup"          '[ "$(cat "$HOME/.pyenv.bak-$STAMP/marker")" = first ] && [ -d "$HOME/.pyenv.bak-$STAMP/versions/3.11.8" ]'
+check "MOVED_ASIDE names where it went"      '[ "$MOVED_ASIDE" = "$HOME/.pyenv.bak-$STAMP" ]'
+check "the move is in the change log"        'grep -q "BACKUP-MOVED $HOME/.pyenv -> $HOME/.pyenv.bak-$STAMP" "$SETUP_ENV_LOG"'
+
+# The second reinstall in the same second must not bury the only original.
+mkdir -p "$HOME/.pyenv"
+echo second > "$HOME/.pyenv/marker"
+move_aside "$HOME/.pyenv" >/dev/null
+check "a second move in one second gets -1"  '[ "$(cat "$HOME/.pyenv.bak-$STAMP-1/marker")" = second ]'
+check "the first backup still holds the original" '[ "$(cat "$HOME/.pyenv.bak-$STAMP/marker")" = first ]'
+
+# A failed reinstall leaves nothing at the path; re-running must be a no-op so
+# the backup it already made is not replaced by an empty one.
+move_aside "$HOME/.pyenv" >/dev/null; mrc=$?
+check "a missing path is a silent no-op"     '[ "$mrc" -eq 0 ] && [ -z "$MOVED_ASIDE" ]'
+
+echo "move_aside(): dry-run reports the move without making it"
+mkdir -p "$HOME/.nvm"
+out="$(DRY=1 move_aside "$HOME/.nvm")"
+check "dry-run prints the mv and moves nothing" 'contains "$out" "[dry-run] mv $HOME/.nvm" && [ -d "$HOME/.nvm" ]'
 
 echo
 echo "$pass passed, $fail failed"

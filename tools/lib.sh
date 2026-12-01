@@ -61,6 +61,65 @@ parse_dry() {
   done
 }
 
+# ---- Modes --------------------------------------------------------------------
+# Every installer runs in one of three modes, chosen by tools/install.sh:
+#
+#   install    (default) put the tool there; leave it alone when it is present
+#   update     move an installed tool to a newer version
+#   reinstall  rebuild it from scratch at the version it would install now
+#
+# install.sh only ever passes --update or --reinstall for a tool that IS present
+# (a missing tool is demoted to install), so an installer never has to handle
+# "update something that is not there".
+#
+# An installer that cannot do the mode it was given calls no_mode_path with the
+# commands to do it by hand and exits 3. install.sh counts 3 as "skipped", not
+# as a failure, and collects the lines into a report at the end of the run.
+: "${MODE:=install}"
+: "${ALLOW_DESTRUCTIVE:=0}"
+# The tool this installer installs, for the messages below. Installers are run,
+# not sourced, so $0 is install_<name>.sh. install.sh and detect.sh source this
+# file too and do not use TOOL_NAME.
+TOOL_NAME="$(basename "$0" .sh)"; TOOL_NAME="${TOOL_NAME#install_}"
+
+parse_mode() {
+  parse_dry "$@"
+  for a in "$@"; do
+    case "$a" in
+      --update)            MODE=update ;;
+      --reinstall)         MODE=reinstall ;;
+      --allow-destructive) ALLOW_DESTRUCTIVE=1 ;;
+    esac
+  done
+}
+
+# no_mode_path "command"...: this tool has no path for the current MODE. Say so,
+# print the commands that do it by hand, and exit 3 (skipped, not failed).
+no_mode_path() {
+  echo "no $MODE path for $TOOL_NAME. To do it by hand:"
+  local c
+  for c in "$@"; do echo "    $c"; done
+  exit 3
+}
+
+# need_destructive "what is moved aside" "command"...: a reinstall that would
+# destroy state the user cannot get back (every built Python, every installed
+# Node, a custom/ folder). It runs only when the operator said so explicitly
+# with --allow-destructive, which setup-env.sh and install.sh only add after a
+# bold-red confirmation. Otherwise: skipped, with the manual commands.
+need_destructive() {
+  local what="$1" c; shift
+  if [ "$ALLOW_DESTRUCTIVE" -eq 1 ]; then
+    echo "reinstalling $TOOL_NAME: $what"
+    return 0
+  fi
+  echo "skipped $TOOL_NAME: a reinstall would $what, so it needs --allow-destructive."
+  echo "  setup-env.sh and tools/install.sh add that flag themselves once you"
+  echo "  confirm it, or do it by hand:"
+  for c in "$@"; do echo "    $c"; done
+  exit 3
+}
+
 # mac_only "hint for other systems": exit 0 (skipped) when not on macOS.
 mac_only() {
   [ "$OS_NAME" = mac ] && return 0
@@ -108,6 +167,57 @@ install_formula() {
   if brew_has formula "$1"; then echo "already installed: $1"; return 0; fi
   echo "installing $1"
   run brew install "$1"
+}
+
+# update_formula formula [binary]: brew upgrade on macOS, the system package
+# manager on Linux. A formula that is already current is not an error: both
+# brew and apt/dnf say "nothing to do" and exit 0.
+update_formula() {
+  bin="${2:-$1}"
+  if [ "$OS_NAME" = linux ]; then
+    echo "updating $1"
+    pkg_upgrade "$(linux_pkg "$1")"
+    return $?
+  fi
+  ensure_brew || return 1
+  echo "updating $1"
+  run brew upgrade "$1" || {
+    # brew exits non-zero on "already up-to-date" in some versions; a present
+    # binary at this point means there is nothing wrong.
+    command -v "$bin" >/dev/null 2>&1 && { echo "already current: $1"; return 0; }
+    return 1
+  }
+}
+
+# reinstall_formula formula: same version, rebuilt from scratch.
+reinstall_formula() {
+  if [ "$OS_NAME" = linux ]; then
+    echo "reinstalling $1"
+    pkg_reinstall "$(linux_pkg "$1")"
+    return $?
+  fi
+  ensure_brew || return 1
+  echo "reinstalling $1"
+  run brew reinstall "$1"
+}
+
+# update_cask cask: brew upgrade --cask (macOS only; callers use mac_only first).
+# A cask the app itself keeps updated (VS Code, Cursor, Docker) may report
+# "already up-to-date"; that is success, not a failure.
+update_cask() {
+  ensure_brew || return 1
+  echo "updating $1"
+  run brew upgrade --cask "$1" || {
+    brew_has cask "$1" && { echo "already current: $1"; return 0; }
+    return 1
+  }
+}
+
+# reinstall_cask cask: brew reinstall --cask (macOS only).
+reinstall_cask() {
+  ensure_brew || return 1
+  echo "reinstalling $1"
+  run brew reinstall --cask "$1"
 }
 
 install_cask() { # cask [app-path] [binary]   (macOS only)

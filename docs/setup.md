@@ -64,7 +64,9 @@ Claude would load them as duplicate skills (`env-doctor` warns about any left th
 | `-w`, `--work PATH` | Work directory; skips the `WORK` question. The repo defaults to `<work>/env` |
 | `-d`, `--dir PATH` | Where the repo lives |
 | `--only LIST`, `--skip LIST` | Run only, or leave out, these comma-separated steps |
-| `--tools LIST` | Dev tools to install or re-run, e.g. `--tools gh,pyenv` (names: `tools/install.sh --list`) |
+| `--tools LIST` | Dev tools to act on, e.g. `--tools gh,pyenv`, or the keywords `missing`, `installed`, `all` (names: `tools/install.sh --list`) |
+| `--tools-mode MODE` | `install` (default), `update` or `reinstall` for those tools ([details](#modes)) |
+| `--allow-destructive` | Let `--tools-mode reinstall` rebuild `pyenv`, `python`, `nvm`, `oh_my_zsh` and `homebrew` ([details](#reinstalling-and-what-it-costs)) |
 | `--authorize-keys` | In the `ssh` step, append `.ssh/keys/*.pub` to `~/.ssh/authorized_keys`. Off by default: it grants login to whoever holds the matching private keys |
 | `--list-steps` | Print the step names |
 | `ENV_REPO`, `ENV_BRANCH`, `ENV_DIR` | Environment overrides for the repo, branch and location. The committed defaults live in `env.conf` |
@@ -81,7 +83,7 @@ Claude would load them as duplicate skills (`env-doctor` warns about any left th
 | SSH (`ssh`) | Links `~/.ssh/config` to `ssh/config` and `~/.ssh/config.d` to `ssh/config.d`; writes your user/key to `ssh/config.d/local.conf` (git-ignored); links `~/.ssh/perms.sh`; decrypts each published `ssh/config.d/*.conf.gpg` to its git-ignored plaintext, and warns when `ssh/config` has no `Include` line for the result. With `--authorize-keys`, also appends `.ssh/keys/*.pub` to `~/.ssh/authorized_keys` ([Privacy](privacy.md#ssh-host-config)) |
 | Claude Code (`claude`) | Links `claude/settings.json`, every skill in `claude/skills/` and the `gu-common` helper they share into `~/.claude` (or uses a `~/.claude` → `claude/` symlink). Shared settings enable [Code Mode](claude-code.md) in terminal `claude` by default |
 | Cursor (`cursor`) | Runs `cursor-sync apply` (settings link, extensions) and warns if Cursor will start in Agents mode ([details](cursor.md)) |
-| Tools (`tools`) | Pick tools from a numbered menu (each shows installed + version, or missing), or pass `--tools`. Nothing is installed unless you choose it ([details](#tools)) |
+| Tools (`tools`) | Pick from a numbered menu: `m` missing, `u` update installed, `a` reinstall all, `0` none, or tools by number or name. Or pass `--tools` with `--tools-mode`. Nothing changes unless you choose it ([details](#tools)) |
 | Desktop shortcuts (`shortcuts`) | Optional (default no): runs `create-work-shortcuts` ([details](#desktop-shortcuts)) |
 | Health report (`doctor`) | Runs `env-doctor` |
 
@@ -89,7 +91,8 @@ Claude would load them as duplicate skills (`env-doctor` warns about any left th
 
 `setup-env.sh` is safe to re-run at any time. Each step changes only what is missing,
 so to add a tool you skipped the first time, run it again and pick it in the tools
-step (or `./setup-env.sh --only tools --tools <name>`).
+step (or `./setup-env.sh --only tools --tools <name>`). To update what is already
+there: `./setup-env.sh --only tools --tools installed --tools-mode update`.
 
 Two files in your home directory record what happened:
 
@@ -233,8 +236,8 @@ instead of failing.
 
 | Path | Role |
 |---|---|
-| `tools/install.sh` | Orchestrator: list, pick tools, or install the full stack (interactive by default) |
-| `tools/install_<name>.sh` | One installer per tool (safe to re-run; skips if already present) |
+| `tools/install.sh` | Orchestrator: list, pick tools and a mode, or install the full stack (interactive by default) |
+| `tools/install_<name>.sh` | One installer per tool (safe to re-run; `--update` and `--reinstall` do the other two modes) |
 | `tools/install_pydev.sh` | Separate flow: pyenv via pyenv.run, then a default Python (`PYDEV_PYTHON`) |
 | `tools/lib.sh` | Shared helpers and `INSTALL_ORDER` (dependency order) |
 | `tools/detect.sh` | `tool_present`, `tool_version` and `manifest_write` (the `~/.setup-env.manifest` file; see [Re-running](#re-running-the-change-log-and-the-tool-manifest)) |
@@ -243,35 +246,102 @@ Nothing install-related lives in `bin/`. After `env.sh` loads, `env-install` and
 `pydev-install` in `alias` forward to `install.sh` and `install_pydev.sh`. In
 scripts, call `"$BU/tools/install.sh"` directly.
 
+### The menu
+
+`tools/install.sh` with no arguments, and step 10 of `setup-env.sh`, show the
+same menu: every tool with its state on this machine, then
+
+| Answer | What it does |
+|---|---|
+| `m` | install the missing tools only |
+| `u` | update the installed tools (leaves the missing ones alone) |
+| `a` | reinstall every tool — asks once more, in red, before anything moves |
+| `0` | nothing (`none` and Enter are the same) |
+| `3 pyenv gh` | install just those, by number or name |
+
+A number or a name always means **install**, so picking a tool that is already
+there does nothing: that is what `u` and `a` are for. The four letters are whole
+answers and cannot be mixed with a list — `u 3` is an error, not a guess.
+`missing`, `installed` and `all` are accepted as the long spellings of `m`, `u`
+and `a`.
+
+### Modes
+
+| Mode | A tool that is missing | A tool that is installed |
+|---|---|---|
+| `install` (default) | installs it | leaves it alone |
+| `update` | installs it | moves it to a newer version |
+| `reinstall` | installs it | rebuilds it from scratch |
+
+A tool with no path for the mode it was given is **skipped**, not failed: it
+prints the commands to do it by hand, and the run still succeeds. The skipped
+tools are listed again at the end. `python` is the one with no update path —
+pyenv keeps versions side by side, so moving to a newer Python is a choice, not
+a maintenance step.
+
 ### `tools/install.sh`
 
 Run `tools/install.sh -h` for the full header. Summary:
 
 | Flag | Action |
 |---|---|
-| *(no args)* | Print the tool table, then prompt: full stack, name tools, or quit |
-| `--list` | Table only (tool, platform, present / missing) |
+| *(no args)* | The menu above (needs a terminal) |
+| `--list` | Table only (tool, platform, present with version / missing) |
 | `--all` | Every tool in `INSTALL_ORDER` |
+| `--missing` | Only the tools that are not installed (what `m` picks) |
+| `--installed` | Only the tools that are installed (what `u` picks) |
 | `--tool NAME` | One or more tools (repeat the flag; runs in dependency order, not argv order) |
+| `--mode MODE` | `install` (default), `update` or `reinstall` |
+| `--allow-destructive` | Let a reinstall move `~/.pyenv`, `~/.nvm` or `~/.oh-my-zsh` aside and reinstall Homebrew itself; see below |
 | `--dry-run` | Show what each `install_<name>.sh` would do |
 | `-y`, `--yes` | Skip confirmation (used by `setup-env.sh` after its own prompt) |
 
-Shell shortcut `env-install` maps legacy spellings: `env-install all` → `--all`;
-`env-install gh python` → `--tool gh --tool python`; bare `env-install` →
-interactive. Flags such as `--list` and `--dry-run` pass through unchanged.
+Shell shortcut `env-install` maps bare words: `all` → `--all`, `missing` →
+`--missing`, `installed` → `--installed`, `update` → `--installed --mode
+update`, `reinstall` → `--all --mode reinstall`, and any other word → `--tool
+<word>`. Real options pass through unchanged.
 
 ```bash
-tools/install.sh                           # interactive
+tools/install.sh                           # the menu
 tools/install.sh --list
 tools/install.sh --dry-run --all
 tools/install.sh --tool oh_my_zsh --tool gh
+tools/install.sh --installed --mode update          # what u does
+tools/install.sh --all --mode reinstall --dry-run   # review what a would do
 env-install                                # same as plain install.sh
 env-install all
+env-install update
 env-install --list
 env-install gh pyenv python
 ```
 
 Real installs ask for confirmation unless you pass `-y` or use `--dry-run`.
+
+### Reinstalling, and what it costs
+
+Ten of the fifteen tools are brew formulae or casks: reinstalling them costs a
+download and nothing else. The other five hold state that a rebuild throws away,
+so each one needs `--allow-destructive` on top of `--mode reinstall`. The menu
+asks for it in red and adds the flag itself when you type `yes`; a script has to
+pass it, so a `-y` run can never stumble into one of these. Without it they are
+skipped and print the manual commands.
+
+| Tool | What a reinstall does | Saved first | Put back |
+|---|---|---|---|
+| `oh_my_zsh` | moves `~/.oh-my-zsh` aside, clones it again | the whole old tree | `custom/` is copied back automatically |
+| `pyenv` | moves `~/.pyenv` aside, installs pyenv again | the old tree, and the version list to `~/.setup-env.pyenv-versions.bak-<stamp>` | run `tools/install_python.sh` to rebuild the Pythons |
+| `python` | removes and rebuilds the versions it manages | `pip freeze` per version to `~/.setup-env.pip-freeze-<version>.bak-<stamp>` | packages are listed, not reinstalled (`pip install -r <file>`) |
+| `nvm` | moves `~/.nvm` aside, installs nvm again | the old tree | Node versions and the default alias are reinstalled; global npm packages are listed |
+| `homebrew` | uninstalls and reinstalls Homebrew (asks for your password) | `brew bundle dump` to `~/.setup-env.Brewfile.bak-<stamp>` | `brew bundle install --file=<that file>`, when you are ready |
+
+Nothing is ever deleted. Each tree is **moved** to `<path>.bak-<timestamp>` and
+left there, so the original is intact even if the rebuild fails — every step
+prints the one-line command to put it back. Removing those backups when you no
+longer want them is your call; nothing in this repo does it for you.
+
+Re-running a reinstall after a failure is safe: the tool is missing by then, so
+it is simply installed, and the first backup — the one holding the only original
+— is never overwritten.
 
 ### `pydev-install`
 
@@ -287,6 +357,7 @@ python` when you want the same stack as the rest of the tools.
 | `sqlite3` | preinstalled | package manager (root) |
 | `oh_my_zsh` | zsh if needed, then Oh My Zsh into `~/.oh-my-zsh` | same (does not edit `.zshrc` or change login shell) |
 | `pyenv`, `python`, `pip`, `nvm` | home directory (`~/.pyenv`, `~/.nvm`); build libraries via brew | same; build libraries via the package manager if root is available, else a warning |
+|  |  | (`pyenv`, `python` and `nvm` need `--allow-destructive` to reinstall; see above) |
 | `vim` | brew | package manager (root) |
 | `gh` | brew | official release tarball in `~/.local/share/gh`, linked from `~/.local/bin` (no root) |
 | `claude` | brew cask | Anthropic's installer script, under `~/.local` |

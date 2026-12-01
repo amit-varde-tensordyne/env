@@ -34,17 +34,22 @@ After `env.sh` loads, these shell functions forward to the scripts:
 
 | Function | Script | Description |
 |---|---|---|
-| `env-install` | `tools/install.sh` | Dev tools: interactive by default; or `--list`, `--all`, `--tool NAME` (also `all` and bare tool names) |
+| `env-install` | `tools/install.sh` | Dev tools: the menu by default; or `--list`, `--all`, `--missing`, `--installed`, `--tool NAME`, `--mode MODE` (also the bare words `all`, `missing`, `installed`, `update`, `reinstall` and tool names) |
 | `pydev-install` | `tools/install_pydev.sh` | pyenv (pyenv.run, with confirmation) plus default Python (`PYDEV_PYTHON`, default 3.11.8) |
 
-`env-install` with no arguments runs `install.sh` interactively (table, then
-prompt). With tool names it becomes `--tool` for each name; `all` becomes
-`--all`. Pass through native flags when you use them:
+`env-install` with no arguments shows the menu: `m` installs the missing tools,
+`u` updates the installed ones, `a` reinstalls everything and `0` does nothing
+(see [Tools](setup.md#the-menu)). With tool names it becomes `--tool` for each
+name; `all`, `missing` and `installed` become the matching selector, and
+`update` and `reinstall` add the mode. Pass through native flags when you use
+them:
 
 ```bash
 env-install --list
 env-install --dry-run --all
 env-install --tool gh
+env-install update                      # --installed --mode update
+env-install --all --mode reinstall --dry-run
 ```
 
 In scripts, call `"$BU/tools/install.sh"` directly (functions are not available
