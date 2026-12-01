@@ -10,7 +10,7 @@ Follow `~/.claude/skills/gu-common/CONVENTIONS.md`. `gu` = `bash ~/.claude/skill
 Merging is outward-facing: always get an explicit yes on the final summary.
 
 ## 1. Inventory (skip if an argument names the PR)
-Run `gu prs repo` and `gu branches --base <default>`. Show open PRs (CI pass/fail/pending with the failing names,
+Run `gu prs repo` and `gu br list --base <default>`. Show open PRs (CI pass/fail/pending with the failing names,
 review, mergeable) and REMOTE_UNMERGED branches with no PR. If nothing is ready, say so and stop.
 Ask which one: up to 3 PRs ranked ready-first, plus `A branch without a PR`.
 - **A branch without a PR:** run `gu readme origin/<base>...origin/<branch>`, then ask
@@ -48,5 +48,5 @@ and go back to that one decision.
 runs inside that worktree, don't remove it: say to run `/gu-worktree` → `Clean up` from another folder. A `kept:` line
 means the branch has work the PR did not; relay it.
 
-**Main checkout.** `git switch <base> && git pull --ff-only` if the merged branch was checked out there. Run `gu branches` and offer to delete
+**Main checkout.** `git switch <base> && git pull --ff-only` if the merged branch was checked out there. Run `gu br list` and offer to delete (`/gu-br`)
 the other LOCAL_MERGED branches (`git branch -d`). Report the merge commit, the URL and deleted branches, and name the next ready PR.

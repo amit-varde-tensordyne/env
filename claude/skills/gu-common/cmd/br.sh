@@ -439,7 +439,8 @@ br_delete() {
       if [ "$proven" = 0 ] && [ "$force" = 0 ]; then
         br_row kept "$b" "${note:-unmerged}" "$ahead commit(s) not in $WT_DEFREF; --force to delete anyway"
         G "$top" log --oneline -10 "$WT_DEFREF..$b" | sed -e 's/|/ /g' -e 's/^/  /'
-        nkept=$((nkept + 1)); continue
+        # Exit 2 as well: a branch the caller asked for is still there.
+        nkept=$((nkept + 1)); refused=1; continue
       fi
       kind=${note:-unmerged}
       if [ "$proven" = 1 ]; then

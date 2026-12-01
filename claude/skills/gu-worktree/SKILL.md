@@ -97,7 +97,7 @@ list, then ask `Remove all of them` (`gu worktree cleanup --apply`) · `Let me p
 - A `claude/...` branch usually belongs to a Claude desktop session. Say that archiving the session in the app is
   the usual cleanup; remove it here only if the session is already archived.
 - Never remove the worktree this session is running in; say to do it from another folder.
-- The remote branch is left alone; `/gu-repo` cleans those up.
+- The remote branch is left alone, and so is a branch with no worktree; `/gu-br` deletes those.
 
 To remove a worktree that cleanup keeps (dirty or not merged), use `gu worktree remove <path>` after showing
 the user what would be lost (`git -C <path> status --short`, `git log <default>..<branch>`).
