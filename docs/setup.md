@@ -159,6 +159,10 @@ first.
   hook in linked worktrees, against a throwaway repo
 - `tests/test-gu-fork.sh` — `gu fork` wire, status, pull, land, send and take
   against a throwaway original and fork
+- `tests/test-gu-br.sh` — `gu br` list, switch, create and delete against a
+  throwaway repo and a local bare origin: that `gu branches` still prints exactly
+  what `gu br list` does, and that every refusal (locked, mid-rebase, a branch a
+  worktree holds, unmerged, protected, an open PR) changes nothing
 - `tests/test-claude-skill-links.sh` — `setup-env.sh`'s claude step links every
   skill and the `gu-common` helper kit into `~/.claude/skills`, moves a replaced
   folder to `~/.claude/skills-backup/` with its contents, and `env-doctor`

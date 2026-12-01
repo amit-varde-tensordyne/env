@@ -1,13 +1,13 @@
 ---
 name: gu-repo
-description: Repository housekeeping with git and gh - clone with submodules, fork and sync a fork, repo info, read a file on another branch, prune merged/gone branches, update or bump submodules. Use for "clone the X repo", "fork this", "sync my fork", "clean up old branches", "delete merged branches", "update submodules", "what's the default branch".
+description: Repository housekeeping with git and gh - clone with submodules, fork and sync a fork, repo info, read a file on another branch, update or bump submodules. Use for "clone the X repo", "fork this", "sync my fork", "update submodules", "bump a submodule", "what's the default branch", "read a file on another branch". Branches themselves are /gu-br.
 argument-hint: "[owner/name]"
 ---
 
 # Repo housekeeping
 
 Follow `~/.claude/skills/gu-common/CONVENTIONS.md`. `gu` = `bash ~/.claude/skills/gu-common/bin/gu`.
-With a bare `/gu-repo`, ask first: `Clone` · `Sync fork` · `Clean up branches` · `Update submodules`.
+With a bare `/gu-repo`, ask first: `Clone` · `Sync fork` · `Repo info` · `Update submodules`.
 
 ## Clone
 Ask: location `~/work/<name>` · current dir; depth `Full with submodules` · `--depth 1` · `No submodules`.
@@ -24,12 +24,10 @@ against the parent's org, so clone from the org, not a personal fork.
 `upstream`. Syncing in either direction (pull the original in, send commits back, take from forks) is
 `/gu-fork-sync`: hand off to it.
 
-## Branch cleanup
-Run `gu branches [repo]`. Ask the scope: `Local merged only` · `Also delete on the remote` · `Just list`.
-Then ask which ones (multiSelect; LOCAL_MERGED and LOCAL_GONE first).
-- Local: `git branch -d <b>`. LOCAL_SQUASHED needs `-D`, so only with an explicit yes and the PR named.
-- Remote: `git push origin --delete <b>`, after confirming.
-- Never delete LOCAL_UNPUSHED branches without showing their commits.
+## Branches
+Not this skill: hand off to `/gu-br`, which lists them by what can safely go and does the
+switching, creating and deleting (local and remote) with the safety checks. Branches that
+belong to a worktree are `/gu-worktree`.
 
 ## Submodules
 `gu ctx <repo>` shows moved and dirty submodules. Ask: `Update to the pinned commits` (`git submodule update --init --recursive`)

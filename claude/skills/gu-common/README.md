@@ -1,6 +1,6 @@
 # gu-* skill kit
 
-Eighteen Claude Code skills for GitHub and multi-repo work under `$WORK`, built as one kit:
+Nineteen Claude Code skills for GitHub and multi-repo work under `$WORK`, built as one kit:
 
 - **Skills** (`../gu-*/SKILL.md`) hold the judgement: which question to ask, what to recommend, when to stop.
 - **`gu`** (`bin/gu` + `cmd/*.sh` + `lib.sh`) holds the mechanics: gathering facts, classifying them, safety checks.
@@ -26,10 +26,11 @@ run it, the output stays plain `|` rows. `GU_COLOR=always|never` or `NO_COLOR=1`
 | /gu-pr-status | PR and CI state, failure diagnosis | `prs`, `pr`, `threads`, `ci` |
 | /gu-pr-feedback | address review comments, update, push | `pr`, `ctx`, `threads` |
 | /gu-pr-review | review someone's PR | `prs review`, `pr` |
-| /gu-merge | merge a PR or branch, then clean up its worktree | `prs repo`, `branches`, `pr`, `readme`, `ci`, `worktree` |
+| /gu-merge | merge a PR or branch, then clean up its worktree | `prs repo`, `br`, `pr`, `readme`, `ci`, `worktree` |
 | /gu-actions | runs, logs, reruns, dispatch, YAML | `ctx`, `ci` |
 | /gu-release | versions, notes, releases | `release`, `ci` |
-| /gu-repo | clone, fork, branch cleanup, submodules | `ctx`, `branches` |
+| /gu-br | branches: list, switch, create, delete (local and remote) | `br` |
+| /gu-repo | clone, fork, repo info, submodules | `ctx` |
 | /gu-worktree | add, list, rename, and clean up linked worktrees | `worktree`, `ctx` |
 | /gu-fork-sync | pull the original into a fork, send commits back, take from forks (PRs) | `fork`, `worktree`, `readme`, `pr` |
 | /gu-issues | find, file and triage issues | `ctx` |

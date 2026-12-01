@@ -20,7 +20,7 @@ Follow `~/.claude/skills/gu-common/CONVENTIONS.md`. `gu` = `bash ~/.claude/skill
 | submodule `commits-on-no-remote` or dirty | push it from the submodule (/gu-push) before any `submodule update` |
 | dirty/untracked, ahead, `no-upstream` | /gu-push (or leave it if intentional) |
 | behind, default behind, `not-at-recorded-commit` | /gu-update |
-| `UPSTREAM_GONE` | /gu-repo branch cleanup |
+| `UPSTREAM_GONE` | /gu-br branch cleanup |
 | `LOCKED(level)` | informational; /gu-unlock to change |
 
 3. End with one line, e.g. `4 clean and current; api 77 behind; infrastructure has 2 uncommitted files`.

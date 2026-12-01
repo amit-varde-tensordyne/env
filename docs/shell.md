@@ -68,7 +68,7 @@ in non-interactive shells). Use `-y` when the caller already confirmed.
 | `env-check-ld-library-path` | `env-check-path --var LD_LIBRARY_PATH` |
 | `fu-unix2dos` | `fu-dos2unix --to-dos` |
 | `gu-update-all` | `gu-update --all` |
-| `gu-<command>`, `gu-<skill>` | One alias per `gu` command (`gu-ws`, `gu-ctx`, `gu-prs`, `gu-pr`, `gu-ci`, `gu-threads`, `gu-branches`, `gu-lock`, `gu-unlock`, `gu-locks`, `gu-readme`, `gu-release`, `gu-auth`, `gu-worktree`) and per skill (`gu-status`, `gu-pr-status`, `gu-pr-review`, `gu-merge`, `gu-actions`, `gu-repo`). See [gu](gu.md) |
+| `gu-<command>`, `gu-<skill>` | One alias per `gu` command (`gu-ws`, `gu-ctx`, `gu-prs`, `gu-pr`, `gu-ci`, `gu-threads`, `gu-br`, `gu-branches`, `gu-lock`, `gu-unlock`, `gu-locks`, `gu-readme`, `gu-release`, `gu-auth`, `gu-worktree`) and per skill (`gu-status`, `gu-pr-status`, `gu-pr-review`, `gu-merge`, `gu-actions`, `gu-repo`). See [gu](gu.md) |
 | `wt` | `gu worktree` (any subcommand: `wt list`, `wt add`, …). `wt list` groups worktrees by repo with PR and status. See [Worktree flow](worktree-flow.md) |
 | `wt-list` | `gu worktree list --fetch --gh`: every worktree, with `merged` / `merged(#n)` notes |
 | `wt-add` | `gu worktree add`: `wt-add <repo> <branch> [--name <name>]`, or `wt-add <repo> --pr <n>` |

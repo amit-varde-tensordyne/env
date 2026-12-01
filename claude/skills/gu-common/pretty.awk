@@ -19,9 +19,11 @@ BEGIN {
 }
 
 function word(t) {                      # color one space-separated state word
-  if (t ~ /^(merged|merged\(#[0-9]+\)|pass|CURRENT|FF|ok)$/) return GRN t R
+  if (t ~ /^(merged|merged\(#[0-9]+\)|pass|CURRENT|FF|ok|deleted|LOCAL_MERGED)$/) return GRN t R
   if (t ~ /^(LOCKED|LOCKED\(.*\)|missing|MERGE_CONFLICT|fail|FETCH_FAILED.*|BLOCKED|DIRTY|UPSTREAM_GONE|GONE)$/) return RED t R
   if (t ~ /^(upstream-gone|pr-merged.*|pending|DECIDE|BEHIND|DEFAULT|no-upstream|LFS|incoming-\.claude|not-at-recorded-commit|.*commits-on-no-remote|DRAFT)$/) return YEL t R
+  if (t ~ /^(kept|unmerged|remote-only|LOCAL_GONE|LOCAL_UNPUSHED|LOCAL_SQUASHED|REMOTE_UNMERGED|open-pr\(#[0-9]+\)|protected)$/) return YEL t R
+  if (t ~ /^(LOCAL_CURRENT|LOCAL_SYNCED)$/) return CYN t R
   if (t ~ /^main$/) return CYN t R
   if (t ~ /^(outside|-)$/) return DIM t R
   if (t ~ /^DETACHED@/) return MAG t R
@@ -32,7 +34,7 @@ function cell(v, col,   k, a, i, out) {
   if (hdr[col] ~ /^(dirty|untracked|stash)$/ && v ~ /^[1-9][0-9]*$/) return YEL v R
   if (hdr[col] ~ /behind\/ahead$/ && v ~ /^[0-9]+\/[0-9]+$/ && v != "0/0") return YEL v R
   # Names and paths keep their own text (a branch called "main" is not the "main" note).
-  if (hdr[col] ~ /^(repo|path|branch|upstream|default|title|url|last commit|author|head|base)$/)
+  if (hdr[col] ~ /^(repo|path|branch|upstream|default|title|url|last commit|author|head|base|where)$/)
     return (v ~ /^DETACHED@/) ? MAG v R : v
   k = split(v, a, " "); out = ""
   for (i = 1; i <= k; i++) out = out (i > 1 ? " " : "") word(a[i])

@@ -34,7 +34,7 @@ submodules as their own repos: push them first, then bump the parent. A repo tha
 
 **Handoffs.** auth problem -> /gu-auth · commit and push -> /gu-push · open a PR -> /gu-pr-create ·
 CI or PR state -> /gu-pr-status · review comments -> /gu-pr-feedback · merge -> /gu-merge ·
-workflow runs -> /gu-actions · branches, clone, fork, submodules -> /gu-repo · sync a fork with its
+workflow runs -> /gu-actions · branches -> /gu-br · clone, fork, submodules -> /gu-repo · sync a fork with its
 original -> /gu-fork-sync · worktrees ->
 /gu-worktree · all repos -> /gu-status, /gu-update (/gu-update-all) · freeze -> /gu-lock, /gu-unlock.
 

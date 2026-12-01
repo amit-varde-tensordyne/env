@@ -47,7 +47,7 @@ Run `gu update ...` per repo and read its result line:
 - **Ahead only:** `Leave it` · `Push with /gu-push`.
 - **Default ahead of origin:** show the commits. `Leave it` · `Move them to a new branch` · `/gu-push`.
 - **Detached:** `Leave it` · `Switch to <default> and fast-forward` (only if clean and contained in a branch) · `Create a branch here`.
-- **Upstream gone:** if `gh pr list --head <b> --state merged` shows it was merged: `Switch to <default> and update; keep the branch` · `Leave it` · `/gu-repo cleanup`.
+- **Upstream gone:** if `gh pr list --head <b> --state merged` shows it was merged: `Switch to <default> and update; keep the branch` · `Leave it` · `/gu-br cleanup`.
 - **Blocked:** `FETCH_FAILED` -> `Skip` · `Fix (/gu-auth), then retry`. Operation in progress -> `Skip, I'll finish it` · `Help me finish` · `Abort it`.
 
 ## 4. Conflicts

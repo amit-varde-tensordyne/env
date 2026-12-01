@@ -142,6 +142,12 @@ jobs:
       - name: gu fork
         run: ./tests/test-gu-fork.sh
 
+      # gu br acts on branches, so every refusal is checked twice: that it says so,
+      # and that the repo did not change. Origin is a local bare repo, so the remote
+      # deletes are real without touching the network.
+      - name: gu br
+        run: ./tests/test-gu-br.sh
+
       - name: bootstrap.sh prompts (pseudo-terminal)
         run: ./tests/test-bootstrap.sh
 

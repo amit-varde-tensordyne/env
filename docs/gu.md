@@ -43,7 +43,8 @@ wt <subcommand> / wt-*       worktrees (see Worktree flow)
 | `gu pr [number\|branch\|url]` | `gu-pr` | One PR: state, CI (failing and pending names), review, mergeability, behind, unresolved threads, allowed merge methods |
 | `gu ci [pr\|--run ID\|--branch B]` | `gu-ci` | Failing CI: the first errors from GitHub Actions logs, links for other CI, and whether the same check is flaky on the default branch |
 | `gu threads [number] [--all]` | `gu-threads` | Unresolved review threads: thread id, comment id, path:line, author, text |
-| `gu branches [repo] [--base B]` | `gu-branches` | Branch inventory: merged, squashed, gone, unpushed and remote-only branches, with ahead/behind, last commit and PR |
+| `gu br [list\|switch\|create\|delete] [repo] [--repo R]` | `gu-br` | Branches. `list` is the inventory below; `switch <b>` moves HEAD (carrying uncommitted changes, and creating a local tracking branch for a remote-only one); `create <b> [--from REF]` cuts from `origin/<default>` without pushing; `delete <b>... [--remote --yes] [--force]` deletes only what is provably merged and keeps the rest |
+| `gu branches [repo] [--base B] [--all]` | `gu-branches` | The same command as `gu br list`, under its older name: merged, squashed, gone, unpushed and remote-only branches, with ahead/behind, last commit and PR. `--all` adds a `where` column and the branches the kinds skip |
 | `gu lock <repo>... [--level git\|files\|full]` | `gu-lock` | Lock repos against accidental commits, branch switches, pulls and pushes (fetch still works) |
 | `gu unlock <repo>...` | `gu-unlock` | Undo `lock` exactly |
 | `gu locks [repo...]` | `gu-locks` | Which repos and submodules are locked, since when and why |
@@ -68,7 +69,8 @@ start from.
 | `/gu-pr-review` | `gu-pr-review` | `gu prs review` |
 | `/gu-merge` | `gu-merge` | `gu prs repo` |
 | `/gu-actions` | `gu-actions` | `gu ci` |
-| `/gu-repo` | `gu-repo` | `gu branches` |
+| `/gu-br` | `gu-br` | `gu br` (= `gu br list`) |
+| `/gu-repo` | `gu-repo` | `gu ctx` |
 | `/gu-lock`, `/gu-unlock` | `gu-lock`, `gu-unlock` | `gu lock`, `gu unlock` |
 | `/gu-release` | `gu-release` | `gu release` |
 | `/gu-auth` | `gu-auth` | `gu auth` |
@@ -108,10 +110,15 @@ gu-lock pyxis --reason "tapeout freeze"
 ## Notes
 
 - Commands that ask GitHub (`prs`, `pr`, `ci`, `threads`, and the PR columns of
-  `branches` and `worktree`) need `gh` signed in. `gu-auth` explains what's wrong
+  `br`/`branches` and `worktree`) need `gh` signed in. `gu-auth` explains what's wrong
   when they fail.
 - Inside Claude Code's sandbox, `gh` needs
   `sandbox.enableWeakerNetworkIsolation` (set in `claude/settings.json`), and
   writes to other repos' `.git` are blocked. `gu` then prints the exact
   command for you to run with `!`.
+- `--repo` means two things, on purpose. In `gu br` it is a **local** repo (a folder name
+  under `$WORK`, or a path), like the positional argument every command takes. In `gu pr`,
+  `gu prs`, `gu ci` and `gu threads` it is a GitHub `owner/name`, because those pass it
+  straight to `gh`, whose own flag is spelled the same. `gu br` refuses an `owner/name` (and
+  `-R`) with that difference spelled out rather than guessing which you meant.
 - Aliases load in interactive shells only. From scripts, call `gu <command>`.
