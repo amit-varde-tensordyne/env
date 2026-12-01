@@ -162,9 +162,14 @@ warnings, and a gate that is red from the start gets ignored. Raising it to
 `warning` means triaging those first.
 
 To run the same gate before you push, install the linter with `env-install
-shellcheck` and run the `shellcheck` command from the **lint** step of
-`.github/workflows/ci.yml` (that workflow holds the file list; there is no second
-copy of it to drift).
+shellcheck`, then walk the same list the workflow walks — there is no second
+copy of it to drift:
+
+```bash
+./scripts/shell-files.sh -z | while IFS= read -r -d '' rec; do shellcheck --severity=error --external-sources --shell="${rec%% *}" "${rec#* }"; done
+```
+
+Swap `shellcheck ...` for `bash -n "${rec#* }"` to run the other gate.
 
 **test** (Ubuntu and macOS, both to completion even if one fails) runs:
 
