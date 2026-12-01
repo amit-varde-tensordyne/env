@@ -43,6 +43,7 @@ tool_present() {
     macvim)    command -v mvim >/dev/null 2>&1 || [ -d /Applications/MacVim.app ] ;;
     docker)    command -v docker >/dev/null 2>&1 || [ -d /Applications/Docker.app ] ;;
     gh)        command -v gh >/dev/null 2>&1 ;;
+    shellcheck) command -v shellcheck >/dev/null 2>&1 ;;
     iterm2)    [ -d /Applications/iTerm.app ] ;;
     cursor)    command -v cursor >/dev/null 2>&1 || [ -d /Applications/Cursor.app ] || [ -d "$HOME/Applications/Cursor.app" ] ;;
     vscode)    command -v code >/dev/null 2>&1 || [ -d "/Applications/Visual Studio Code.app" ] ;;
@@ -73,6 +74,7 @@ tool_version() {
     macvim)    v="$(_app_version /Applications/MacVim.app)" ;;
     docker)    v="$(docker --version 2>/dev/null | sed -n 's/^Docker version \([^,]*\).*/\1/p')" ;;
     gh)        v="$(gh --version 2>/dev/null | awk 'NR == 1 {print $3}')" ;;
+    shellcheck) v="$(shellcheck --version 2>/dev/null | sed -n 's/^version: *//p' | head -n 1)" ;;
     iterm2)    v="$(_app_version /Applications/iTerm.app)" ;;
     cursor)    v="$(_app_version /Applications/Cursor.app)"
                [ -n "$v" ] || v="$(_app_version "$HOME/Applications/Cursor.app")" ;;

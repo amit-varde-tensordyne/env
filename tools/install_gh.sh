@@ -5,17 +5,26 @@
 # and it works on distros with no gh package (e.g. RHEL 8).
 set -u
 . "$(dirname "$0")/lib.sh"
-parse_dry "$@"
+parse_mode "$@"
 
-if command -v gh >/dev/null 2>&1; then
+if [ "$MODE" = install ] && command -v gh >/dev/null 2>&1; then
   echo "already installed: gh ($(command -v gh))"
   exit 0
 fi
 
 if [ "$OS_NAME" = mac ]; then
-  install_formula gh gh
+  case "$MODE" in
+    update)    update_formula gh gh ;;
+    reinstall) reinstall_formula gh ;;
+    *)         install_formula gh gh ;;
+  esac
   exit $?
 fi
+
+# Linux: there is no package to upgrade, so update and reinstall both fetch the
+# current release tarball again and re-point ~/.local/bin/gh at it. The old
+# version stays under ~/.local/share/gh/<version>; remove it by hand when you
+# are sure nothing needs it.
 
 [ "$OS_NAME" = linux ] || { echo "unsupported OS for install_gh: $(uname -s)" >&2; exit 1; }
 for t in curl tar; do

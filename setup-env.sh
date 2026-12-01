@@ -36,7 +36,10 @@
 #              enables terminal Code Mode by default; see docs/claude-code.md
 #   cursor     Links Cursor's settings (cursor-sync) and checks IDE mode
 #   tools      Pick dev tools from a numbered menu (installed or missing, with
-#              versions), or pass --tools; each choice runs its tools/install_<name>.sh
+#              versions): m installs the missing ones, u updates the installed
+#              ones, a reinstalls everything, 0 does nothing, or name tools by
+#              number. Or pass --tools with --tools-mode. Each choice runs its
+#              tools/install_<name>.sh
 #   shortcuts  Optionally writes a Desktop .code-workspace per directory in WORK
 #   doctor     Prints a read-only health report (env-doctor)
 #
@@ -44,7 +47,8 @@
 #
 # Re-running is safe and is the way to add a tool later: each step only changes
 # what is missing, and the tools step lists every tool with its state, so you can
-# install one you skipped before (see --tools, or pick from the menu).
+# install one you skipped before (see --tools, or pick from the menu). The same
+# step also updates or rebuilds what is already there; see --tools-mode.
 #
 # Records (in your home directory):
 #   ~/.setup-env.log       one line per change, with the date: tools installed, links,
@@ -60,8 +64,23 @@
 #                    location of the repo is <work>/env
 #   --only LIST      Run only these steps (comma-separated names from above)
 #   --skip LIST      Run every step except these
-#   --tools LIST     Dev tools to install or re-run, comma-separated (e.g. gh,pyenv),
-#                    without the menu. Names: tools/install.sh --list
+#   --tools LIST     Dev tools to act on, comma-separated (e.g. gh,pyenv), without
+#                    the menu. Also takes the keywords missing, installed and all,
+#                    which are what the menu's m, u and a pick.
+#                    Names: tools/install.sh --list
+#   --tools-mode MODE
+#                    install (default), update or reinstall, for the tools above.
+#                    install leaves an installed tool alone; update moves it to a
+#                    newer version; reinstall rebuilds it. A tool with no path for
+#                    the mode is reported as skipped, with the commands to do it
+#                    by hand - never a failure
+#   --allow-destructive
+#                    Let --tools-mode reinstall rebuild the five tools that hold
+#                    state: it moves ~/.pyenv, ~/.nvm and ~/.oh-my-zsh aside and
+#                    reinstalls Homebrew itself. Nothing is deleted - each tree is
+#                    moved to <path>.bak-<timestamp> - but every Python and Node
+#                    version has to be rebuilt. Without this flag those five are
+#                    skipped. The menu asks for it in red instead
 #   --authorize-keys Append .ssh/keys/*.pub to ~/.ssh/authorized_keys in the ssh
 #                    step. Off by default: it grants login to whoever holds the
 #                    matching private keys
