@@ -128,17 +128,46 @@ terms are git-ignored and so invisible to CI unless you add them as a repository
 secret named `ENV_BLOCKLIST`; the job says so when it is missing. See
 [Privacy](privacy.md#your-own-terms).
 
-**lint** (Ubuntu) parses every shell file with `bash -n`, then runs `shellcheck
---severity=error` over `bin/`, `lib/`, `tools/`, `scripts/`, `tests/`, the `gu`
-command kit, `setup-env.sh`, `bootstrap.sh` and `env.sh`. It is pinned at
-`error` on purpose: the tree still carries older style warnings, and a gate that
-is red from the start gets ignored. Raising it to `warning` means triaging those
-first.
+**lint** (Ubuntu) parses every tracked shell file with `bash -n`, then runs
+`shellcheck --severity=error` over that same list — not over a list of
+directories. `scripts/shell-files.sh` is the one definition of what a shell file
+is, and both gates read what it prints, so neither can drift from the other and
+there is no list to update when a shell file is added. Run it yourself to see
+what CI will check:
+
+```bash
+./scripts/shell-files.sh
+```
+
+A tracked file counts as shell when it says so itself: a shebang naming `bash`
+or `sh`, a `.sh` or `.bash` name, or a `# shellcheck shell=<dialect>` directive
+in its first ten lines (already how this repo declares the dialect of a file
+that is sourced and so has no shebang, such as `lib/*.bash` and
+`dotfiles/bashrc`). Each file is then checked as the dialect it declared, so an
+extensionless file with no shebang is never guessed at.
+
+Four files are excluded, each with its reason beside it in
+`scripts/shell-files.sh` — the only place either gate carves anything out:
+`dotfiles/cshrc` (tcsh), `dotfiles/vimrc` (vim script), `dotfiles/zshrc` (zsh,
+which shellcheck has no dialect for; `tests/test-env-load.sh` parses it with
+`zsh -n` instead) and `env.conf` (parsed as `KEY=value` by `env_conf_get`,
+never sourced, so linting it as shell would assert the opposite of its
+contract), plus `*.awk`.
+
+The gate is pinned at `error` on purpose: the tree still carries older style
+warnings, and a gate that is red from the start gets ignored. Raising it to
+`warning` means triaging those first.
 
 **test** (Ubuntu and macOS, both to completion even if one fails) runs:
 
 - `tests/check-helper-drift.sh` — the helpers `bootstrap.sh` carries must match
   `lib/common.bash`, and its built-in `ENV_REPO` must match `env.conf`
+- `tests/test-shell-files.sh` — the guard on the lint gates. Both of them
+  iterate what `scripts/shell-files.sh` prints, so a file it stops naming stops
+  being linted and nothing goes red. This checks that the files that used to
+  fall between the two steps are named, that each documented exclusion is not,
+  that no tracked file carrying a `bash` or `sh` shebang is left out, and that
+  the one `#!/bin/sh` script is reported as `sh` rather than checked as bash
 - `tests/test-setup-env-tools.sh` — the tool manifest, the change log,
   `env-toolcheck.sh` and `--tools`, in a throwaway `HOME`
 - `tests/test-alias.sh` — every function the `alias` file defines is cleared of
