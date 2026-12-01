@@ -2,6 +2,11 @@
 # Install Cursor. Safe to re-run.
 set -u
 . "$(dirname "$0")/lib.sh"
-parse_dry "$@"
+parse_mode "$@"
 mac_only "Download Cursor from https://cursor.com/downloads (AppImage or .deb). Servers do not need it."
-install_cask cursor "/Applications/Cursor.app" cursor
+case "$MODE" in
+  # Cursor updates itself; brew upgrade only moves the cask's own version.
+  update)    update_cask cursor ;;
+  reinstall) reinstall_cask cursor ;;
+  *)         install_cask cursor "/Applications/Cursor.app" cursor ;;
+esac

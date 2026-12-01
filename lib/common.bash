@@ -159,6 +159,26 @@ confirm() {
     case "$ans" in [Yy]*) return 0 ;; *) return 1 ;; esac
 }
 
+# confirm_danger "line"...  -> one last confirmation, in bold red, for work that
+# cannot be undone (a reinstall that moves ~/.pyenv aside and rebuilds it).
+# Unlike confirm, it wants the whole word "yes": a stray "y" should not cost you
+# every Python you have built. It NEVER answers itself - -y and a missing
+# terminal both mean no - so a scripted run has to say so with its own flag
+# (tools/install.sh --allow-destructive) instead of being assumed into it.
+# A new helper on purpose: confirm() is byte-compared against bootstrap.sh by
+# tests/check-helper-drift.sh and must not grow a second behaviour.
+confirm_danger() {
+    local l ans
+    for l in "$@"; do echo -e "${BRED:-\033[1;31m}$l${RESET:-\033[0m}" >&2; done
+    if [ "${ASSUME_YES:-0}" -eq 1 ] || [ "${HAVE_TTY:-0}" -eq 0 ]; then
+        warn "This needs a terminal to confirm, so it is treated as no."
+        return 1
+    fi
+    echo -e "${BRED:-\033[1;31m}  Type yes to go ahead; anything else skips it.${RESET:-\033[0m}" >&2
+    read -r -p "  yes/no [no]: " ans </dev/tty
+    [ "$ans" = yes ]
+}
+
 # Octal permission bits (GNU and macOS stat). GNU stat goes first: its -f means
 # "file system" and prints a dump to stdout before failing, while BSD stat rejects
 # -c without printing anything.
@@ -257,6 +277,8 @@ linux_pkg() {
     case "$(pkg_mgr 2>/dev/null):$1" in
         dnf:sqlite3|yum:sqlite3|pacman:sqlite3) echo sqlite ;;
         dnf:vim|yum:vim)                        echo vim-enhanced ;;
+        # Fedora and EPEL keep the upstream capitalisation.
+        dnf:shellcheck|yum:shellcheck)          echo ShellCheck ;;
         *)                                      echo "$1" ;;
     esac
 }
@@ -290,6 +312,46 @@ pkg_install() {
     as_root $cmd "$@"
 }
 
+# _pkg_do VERB PKG...: the shared body of pkg_upgrade and pkg_reinstall. Same
+# shape as pkg_install above (brew on macOS, apt/dnf/yum/pacman on Linux, DRY
+# prints the command, no root means print it and fail) - only the verb differs.
+_pkg_do() {
+    local verb="$1" mgr cmd; shift
+    if [ "$(uname -s)" = Darwin ]; then
+        if [ "${DRY:-0}" -eq 1 ]; then echo "[dry-run] brew $verb $*"; return 0; fi
+        have brew || { echo "Homebrew is missing: install it from https://brew.sh, then re-run." >&2; return 1; }
+        brew "$verb" "$@"
+        return $?
+    fi
+    mgr="$(pkg_mgr)" || { echo "No supported package manager (apt/dnf/yum/pacman): $verb $* yourself." >&2; return 1; }
+    case "$mgr:$verb" in
+        apt-get:upgrade)   cmd="apt-get install -y --only-upgrade" ;;
+        apt-get:reinstall) cmd="apt-get install -y --reinstall" ;;
+        dnf:upgrade)       cmd="dnf upgrade -y" ;;
+        dnf:reinstall)     cmd="dnf reinstall -y" ;;
+        yum:upgrade)       cmd="yum upgrade -y" ;;
+        yum:reinstall)     cmd="yum reinstall -y" ;;
+        # pacman has no separate verb: -S on an installed package does both.
+        pacman:*)          cmd="pacman -S --noconfirm" ;;
+        *) echo "Cannot $verb with $mgr: do it yourself ($*)." >&2; return 1 ;;
+    esac
+    if [ "${DRY:-0}" -eq 1 ]; then echo "[dry-run] sudo $cmd $*"; return 0; fi
+    if ! can_root; then
+        echo "Root is needed to $verb $*, and sudo is not available here." >&2
+        echo "  Ask an admin, or run as root:  $cmd $*" >&2
+        return 1
+    fi
+    [ "$mgr" = apt-get ] && as_root apt-get update -qq
+    # shellcheck disable=SC2086
+    as_root $cmd "$@"
+}
+
+# pkg_upgrade PKG...: upgrade already-installed packages (tools/ --update).
+pkg_upgrade() { _pkg_do upgrade "$@"; }
+
+# pkg_reinstall PKG...: reinstall packages at their current version (--reinstall).
+pkg_reinstall() { _pkg_do reinstall "$@"; }
+
 # ---- setup-env.sh -------------------------------------------------------------
 # Numbered step heading. bootstrap.sh has its own step() and is not compared.
 step() { STEP_N=$((STEP_N + 1)); printf '\n%s==> %s. %s%s\n' "$C_B" "$STEP_N" "$*" "$C_0"; }
@@ -317,6 +379,30 @@ backup() {
     [ -e "$1" ] || [ -L "$1" ] || return 0
     local dest; dest="$(bak_name "$1")"
     cp -P "$1" "$dest" && { ok "Backed up $1 -> $dest"; setup_log "BACKUP $1 -> $dest"; }
+}
+
+# move_aside PATH: the backup a reinstall needs. backup() above copies with
+# cp -P, which cannot copy a folder, and copying a ~/.pyenv with several built
+# Pythons in it would be slow and may not even fit. So MOVE it: instant, no
+# extra disk on one filesystem, and the old tree survives untouched as the only
+# copy of the original. Nothing ever deletes it - reclaiming the space is the
+# user's call - so the path is printed as well as logged.
+# A missing PATH is a silent no-op, which is what makes a re-run after a failed
+# reinstall safe: the first backup is never overwritten (see bak_name).
+# Sets MOVED_ASIDE to where the tree went, so the caller can restore from it
+# without guessing the name. Empty when there was nothing to move.
+# shellcheck disable=SC2034  # MOVED_ASIDE is read by the callers of this function
+move_aside() {
+    MOVED_ASIDE=""
+    [ -e "$1" ] || [ -L "$1" ] || return 0
+    : "${STAMP:=$(date +%Y%m%d-%H%M%S)}"
+    local dest; dest="$(bak_name "$1")"
+    if [ "${DRY:-0}" -eq 1 ]; then echo "[dry-run] mv $1 $dest"; MOVED_ASIDE="$dest"; return 0; fi
+    mv "$1" "$dest" || { err "Could not move $1 aside; nothing was changed."; return 1; }
+    MOVED_ASIDE="$dest"
+    ok "Moved $1 aside -> $dest"
+    ok "  To undo:  rm -rf $1 && mv $dest $1"
+    setup_log "BACKUP-MOVED $1 -> $dest"
 }
 
 # link_to TARGET LINK [BACKUP_DIR]  -> make LINK a symlink to TARGET.
@@ -892,26 +978,86 @@ do_dotfiles() {
     fi
 }
 
-# pick_tools: numbered menu of every dev tool with its state on this machine. Prints
-# the chosen names (space-separated) on stdout. Accepts numbers, names, and
-# "missing" (every tool not installed). Returns 1 on a bad entry.
+# DESTRUCTIVE_TOOLS: the tools a reinstall cannot rebuild without throwing away
+# something the user cannot get back. Each installer guards itself with
+# need_destructive (tools/lib.sh); this list is only here so the confirmation can
+# say what is at stake BEFORE anything runs.
+DESTRUCTIVE_TOOLS=" homebrew pyenv python nvm oh_my_zsh "
+
+# confirm_destructive: the bold-red last word before a reinstall moves real
+# directories aside. Exit 0 (and the caller adds --allow-destructive) only on an
+# explicit "yes". See confirm_danger: -y and no terminal both mean no.
+confirm_destructive() {
+    local t n=0
+    for t in "${INSTALL_ORDER[@]}"; do
+        case "$DESTRUCTIVE_TOOLS" in *" $t "*) ;; *) n=$((n + 1)) ;; esac
+    done
+    confirm_danger \
+        "" \
+        "  A reinstall rebuilds these from scratch:" \
+        "    ~/.pyenv      moved aside; every Python you have built is rebuilt (slow)" \
+        "    ~/.nvm        moved aside; every Node version is reinstalled" \
+        "    ~/.oh-my-zsh  moved aside; custom/ is copied back" \
+        "    Homebrew      a Brewfile is saved first; asks for your password" \
+        "  Nothing is deleted: each one is moved to <path>.bak-<timestamp> and left there." \
+        "  The other $n tools are only reinstalled by brew, which costs nothing." \
+        ""
+}
+
+# pick_tools: numbered menu of every dev tool with its state on this machine.
+# Prints "<mode>[ +destructive] <name>..." (space-separated) on stdout; the menu
+# itself goes to stderr, so the caller can capture the answer with $( ).
+# Accepts m, u, a, 0/none/Enter, and still numbers and names for one-off work.
+# Returns 1 on a bad entry.
 pick_tools() {
-    local t i=0 state ans w n out=""
+    local t i=0 state ans w n out="" mode=install miss=0 have=0 dest=""
     local -a names=()
-    for t in "${INSTALL_ORDER[@]}"; do names+=("$t"); done
+    for t in "${INSTALL_ORDER[@]}"; do
+        names+=("$t")
+        if tool_present "$t"; then have=$((have + 1)); else miss=$((miss + 1)); fi
+    done
     {
         echo ""
-        echo "  Dev tools (number or name; state is as found on this machine):"
+        echo "  Dev tools (state is as found on this machine):"
         for t in "${names[@]}"; do
             i=$((i + 1))
             if tool_present "$t"; then state="installed ($(tool_version "$t"))"; else state="missing"; fi
             printf '    %2d) %-10s %s\n' "$i" "$t" "$state"
         done
+        echo ""
+        echo "  Options:"
+        printf '    %-8s %s\n' "m"    "install missing only ($miss missing)"
+        printf '    %-8s %s\n' "u"    "update all installed tools ($have installed)"
+        printf '    %-8s %s\n' "a"    "reinstall all tools (${#names[@]}; asks again first)"
+        printf '    %-8s %s\n' "0"    "none (also 'none' or Enter)"
+        printf '    %-8s %s\n' "1-${#names[@]}" "or names: install just those"
     } >&2
-    ans="$(ask "Pick tools: numbers or names, 'missing' for all missing, Enter for none" "")"
+    ans="$(ask "Pick" "0")"
+    # m, u, a and 0 are whole answers. Mixed with a list ("u 3") they would mean
+    # two things at once, so that is an error rather than a guess.
+    local words=0 letters=0
+    for w in $ans; do
+        words=$((words + 1))
+        case "$w" in m|u|a|0|none|missing|installed|all) letters=$((letters + 1)) ;; esac
+    done
+    if [ "$letters" -gt 0 ] && [ "$words" -gt 1 ]; then
+        err "m, u, a and 0 are whole answers: use one on its own, or list numbers and names instead."
+        return 1
+    fi
+    if [ "$letters" -eq 1 ]; then
+        case "$ans" in
+            m|missing)   mode=install;   for t in "${names[@]}"; do tool_present "$t" || out="$out $t"; done ;;
+            u|installed) mode=update;    for t in "${names[@]}"; do tool_present "$t" && out="$out $t"; done ;;
+            a|all)       mode=reinstall; out=" ${names[*]}"
+                         if confirm_destructive; then dest=" +destructive"
+                         else warn "Leaving${DESTRUCTIVE_TOOLS% } alone; they are listed as skipped at the end."; fi ;;
+            0|none)      out="" ;;
+        esac
+        echo "$mode$dest$out"
+        return 0
+    fi
     for w in $ans; do
         case "$w" in
-            missing) for t in "${names[@]}"; do tool_present "$t" || out="$out $t"; done ;;
             *[!0-9]*)
                 case " ${names[*]} " in
                     *" $w "*) out="$out $w" ;;
@@ -923,39 +1069,67 @@ pick_tools() {
                 else err "No tool number $n (1-${#names[@]})"; return 1; fi ;;
         esac
     done
-    echo "$out"
+    # A named or numbered pick always means install, so choosing a tool that is
+    # already there stays the no-op it has always been. Use u or a to move it.
+    echo "install$out"
 }
 
-# Dev tools (tools/): choose tools by menu (a terminal, no -y), by --tools LIST, or
-# not at all. Each chosen tool runs its installer; an installer leaves a tool that is
-# already present alone, so choosing an installed tool is a no-op. Every change is logged.
+# resolve_tools_sel LIST: expand the keywords in --tools into real tool names.
+# "missing", "installed" and "all" are what the m, u and a menu options pick, so
+# a scripted run can ask for exactly the same thing. Names pass through.
+# Prints the names; returns 1 and names the offender on anything unknown.
+resolve_tools_sel() {
+    local w t out=""
+    for w in $1; do
+        case "$w" in
+            all)       out="$out ${INSTALL_ORDER[*]}" ;;
+            missing)   for t in "${INSTALL_ORDER[@]}"; do tool_present "$t" || out="$out $t"; done ;;
+            installed) for t in "${INSTALL_ORDER[@]}"; do tool_present "$t" && out="$out $t"; done ;;
+            *) case " ${INSTALL_ORDER[*]} " in
+                   *" $w "*) out="$out $w" ;;
+                   *) err "Unknown tool '$w' in --tools (choose from: ${INSTALL_ORDER[*]}, or all, missing, installed)."; return 1 ;;
+               esac ;;
+        esac
+    done
+    printf '%s\n' "$out"
+}
+
+# Dev tools (tools/): choose tools and a mode by menu (a terminal, no -y), by
+# --tools LIST [--tools-mode MODE], or not at all. install mode leaves a tool
+# that is already present alone; update and reinstall move it. A tool that
+# cannot do the mode it was given is reported as skipped, with the commands to
+# do it by hand. Every change is logged to ~/.setup-env.log.
 do_tools() {
     step "Dev tools (tools/)"
     need_checkout || return 0
-    local f="$ENV_DIR/tools/install.sh" sel="" t
+    local f="$ENV_DIR/tools/install.sh" sel="" t mode="$TOOLS_MODE" dest="$TOOLS_DESTRUCTIVE"
     if [ ! -x "$f" ]; then warn "$f not found; skipping."; return 0; fi
     # detect.sh gives INSTALL_ORDER, tool_present and tool_version (see tools/detect.sh).
     # shellcheck source=../tools/detect.sh
     . "$ENV_DIR/tools/detect.sh" || { warn "$ENV_DIR/tools/detect.sh did not load; skipping tools."; return 0; }
     if [ -n "$TOOLS_SEL" ]; then
-        for t in $TOOLS_SEL; do
-            case " ${INSTALL_ORDER[*]} " in *" $t "*) ;; *) warn "Unknown tool '$t' in --tools (choose from: ${INSTALL_ORDER[*]}). No tools installed."; return 0 ;; esac
-        done
-        sel="$TOOLS_SEL"
+        sel="$(resolve_tools_sel "$TOOLS_SEL")" || { warn "No tools installed."; return 0; }
     elif [ "$HAVE_TTY" -eq 1 ] && [ "$ASSUME_YES" -eq 0 ]; then
         if ! sel="$(pick_tools)"; then warn "Could not read that choice; no tools installed. Re-run to pick again."; return 0; fi
+        # pick_tools answers "<mode>[ +destructive] <name>...": take the mode off
+        # the front, and the tools are what is left.
+        mode="${sel%% *}"
+        case "$sel" in *" "*) sel="${sel#* }" ;; *) sel="" ;; esac
+        case "$sel" in "+destructive"*) dest=1; sel="${sel#+destructive}" ;; esac
     else
         "$f" --list
-        ok "No tools chosen. Pick them with --tools LIST (e.g. --tools gh,pyenv) or run in a terminal to choose from a menu."
+        ok "No tools chosen. Pick them with --tools LIST (e.g. --tools gh,pyenv or --tools missing),"
+        ok "add --tools-mode update or reinstall, or run in a terminal to choose from a menu."
         setup_log "TOOLS none chosen"
         return 0
     fi
-    if [ -z "$sel" ]; then ok "No tools chosen."; setup_log "TOOLS none chosen"; return 0; fi
-    local -a args=()
+    if [ -z "${sel// /}" ]; then ok "No tools chosen."; setup_log "TOOLS none chosen"; return 0; fi
+    local -a args=(--mode "$mode")
+    [ "$dest" -eq 1 ] && args+=(--allow-destructive)
     for t in $sel; do args+=(--tool "$t"); done
-    setup_log "TOOLS chosen: $sel"
+    setup_log "TOOLS chosen (mode=$mode destructive=$dest):$sel"
     if "$f" "${args[@]}" -y; then ok "Tools done."
-    else warn "Some tools failed to install (see above)."; fi
+    else warn "Some tools failed (see above)."; fi
 }
 
 do_shortcuts() {
@@ -1021,6 +1195,8 @@ setup_env_main() {
     ONLY=""
     SKIP=""
     TOOLS_SEL=""
+    TOOLS_MODE=install
+    TOOLS_DESTRUCTIVE=0
     STAMP="$(date +%Y%m%d-%H%M%S)"
     OS="$(uname -s)"
     # dotfiles runs BEFORE shell on purpose: it may write ~/.zshrc from the
@@ -1044,6 +1220,10 @@ setup_env_main() {
             --only)    [ $# -ge 2 ] || die "--only needs a list"; ONLY="$(echo "$2" | tr ',' ' ')"; shift ;;
             --skip)    [ $# -ge 2 ] || die "--skip needs a list"; SKIP="$(echo "$2" | tr ',' ' ')"; shift ;;
             --tools)   [ $# -ge 2 ] || die "--tools needs a list of tool names"; TOOLS_SEL="$(echo "$2" | tr ',' ' ')"; shift ;;
+            --tools-mode) [ $# -ge 2 ] || die "--tools-mode needs install, update or reinstall"
+                       case "$2" in install|update|reinstall) TOOLS_MODE="$2" ;;
+                           *) die "--tools-mode must be install, update or reinstall (got '$2')" ;; esac; shift ;;
+            --allow-destructive) TOOLS_DESTRUCTIVE=1 ;;
             --list-steps) echo "$STEPS" | tr ' ' '\n'; exit 0 ;;
             -h|--help) awk '/^# -----/{n++; next} n==2 && /^#/{sub(/^# ?/,""); print} n>=3{exit}' \
                            "$SETUP_ENTRY" 2>/dev/null || echo "See the header of setup-env.sh"; exit 0 ;;

@@ -82,12 +82,16 @@ alias wsc='create-work-shortcuts'                                     # Desktop 
 # =============================================================================
 # TOOLS - install front doors (live in tools/, not bin/)
 # =============================================================================
+# env-install [all|missing|installed|update|reinstall|<tool>...] [options]
+# A bare word is a shorthand: a tool name becomes --tool <name>, and the five
+# words above become the matching selector and mode. Any real option is passed
+# straight through, so "env-install --all --mode reinstall" works as written.
 env-install() {
     local install="$BU/tools/install.sh" a
     [ -x "$install" ] || { echo "Not found: $install" >&2; return 2; }
     for a in "$@"; do
         case "$a" in
-            --list|--all|--tool|--dry-run|-y|--yes|-h|--help)
+            --list|--all|--missing|--installed|--tool|--mode|--allow-destructive|--dry-run|-y|--yes|-h|--help)
                 "$install" "$@"
                 return
                 ;;
@@ -97,7 +101,11 @@ env-install() {
     local args=()
     for a in "$@"; do
         case "$a" in
-            all) args+=(--all) ;;
+            all)       args+=(--all) ;;
+            missing)   args+=(--missing) ;;
+            installed) args+=(--installed) ;;
+            update)    args+=(--installed --mode update) ;;
+            reinstall) args+=(--all --mode reinstall) ;;
             -*) args+=("$a") ;;
             *) args+=(--tool "$a") ;;
         esac
