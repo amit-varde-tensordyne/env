@@ -23,6 +23,14 @@
 #      POSIX sh script is reported as sh, not bash;
 #   7. -z and plain output agree, and -z survives a path containing a space.
 #
+# Note on check 1: the detector reads every tracked file, binary ones included,
+# so it must not hand a NUL byte to a command substitution. bash 4.4 and later
+# warn on stderr once per NUL; the bash 3.2 that macOS ships drops them
+# silently. A green run on a Mac therefore does NOT prove that check -- CI's
+# Ubuntu leg is what enforces it, which is exactly how it was caught. The
+# precondition check below fails if the tree stops carrying a binary file at
+# all, so this cannot quietly become a test of nothing.
+#
 # It reads the repo and nothing else: no network, no HOME, no writes outside
 # its own temp directory, so an interrupted run leaves nothing behind.
 #
@@ -69,6 +77,23 @@ check "scripts/shell-files.sh exits 0" "$rc"
 check "it writes nothing to stderr" \
     "$([ ! -s "$T/err" ] && echo 0 || echo 1)" "($(tr '\n' ' ' < "$T/err"))"
 
+# The precondition for the check above. The detector reads every tracked file,
+# so a binary one in the tree is what makes it read NULs at all; without one,
+# "writes nothing to stderr" would pass whatever the detector did with them.
+(cd "$REPO" && git ls-files) | sort > "$T/tracked"
+binary=""
+while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    [ -f "$REPO/$f" ] || continue
+    if [ "$(LC_ALL=C head -n 10 "$REPO/$f" 2>/dev/null | LC_ALL=C tr -cd '\000' | wc -c | tr -d ' ')" != 0 ]; then
+        binary="$f"
+        break
+    fi
+done < "$T/tracked"
+check "the tree still carries a binary file, so the check above has teeth ($binary)" \
+    "$([ -n "$binary" ] && echo 0 || echo 1)" \
+    "(nothing in the tree holds a NUL, so stderr proves nothing)"
+
 n="$(wc -l < "$T/plain" | tr -d ' ')"
 # A floor, not a count: the tree carries about a hundred shell files, so 50
 # only ever trips on a detector that broke, never on ordinary churn. CI's lint
@@ -81,7 +106,6 @@ check "no path is named twice" \
     "$([ "$(sort -u "$T/paths" | wc -l | tr -d ' ')" = "$n" ] && echo 0 || echo 1)"
 
 # --- 2. every path it names is a tracked file that exists --------------------
-(cd "$REPO" && git ls-files) | sort > "$T/tracked"
 missing_file=""; untracked=""
 while IFS= read -r p; do
     [ -n "$p" ] || continue

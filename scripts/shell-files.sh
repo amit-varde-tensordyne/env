@@ -87,15 +87,27 @@ is_excluded() { # path -> 0 when it must not be linted
 # and returns 1 when the file carries no marker, which is what "not a shell
 # file" means here.
 dialect_of() { # path -> prints bash|sh|<directive dialect>
-    local f="$1" first directive
-    first="$(head -n 1 "$f" 2>/dev/null || true)"
+    local f="$1" head10 first directive
+    # The tree carries binary files (cursor/icons/*.jpg), and every tracked file
+    # reaches this function. NULs are therefore stripped BEFORE the command
+    # substitution captures anything: bash 4.4 and later print "command
+    # substitution: ignored null byte in input" on stderr once per NUL, while
+    # the bash 3.2 macOS ships drops them silently -- so a version of this that
+    # read the file directly was quiet on a Mac and noisy on CI's Ubuntu runner.
+    # LC_ALL=C keeps GNU tools from choking on invalid multibyte sequences in
+    # binary input. What survives cannot match a shebang or a directive, so a
+    # binary file falls out as "not a shell file" on its own.
+    # One read, ten lines: enough for any marker, and bounded on a binary file.
+    head10="$(LC_ALL=C head -n 10 "$f" 2>/dev/null | LC_ALL=C tr -d '\000' || true)"
+    first="$(printf '%s\n' "$head10" | head -n 1)"
     case "$first" in
         '#!'*bash*)             printf 'bash'; return 0 ;;
         '#!'*/sh|'#!'*env' 'sh) printf 'sh';   return 0 ;;
     esac
-    # `# shellcheck shell=X`, anywhere in the first 10 lines. First one wins.
-    directive="$(sed -n '1,10{/^[[:space:]]*#[[:space:]]*shellcheck[[:space:]].*shell=/p
-}' "$f" 2>/dev/null | sed -n '1s/.*shell=\([A-Za-z0-9]*\).*/\1/p')"
+    # `# shellcheck shell=X`, anywhere in those first 10 lines. First one wins.
+    directive="$(printf '%s\n' "$head10" \
+        | sed -n '/^[[:space:]]*#[[:space:]]*shellcheck[[:space:]].*shell=/p' \
+        | sed -n '1s/.*shell=\([A-Za-z0-9]*\).*/\1/p')"
     if [ -n "$directive" ]; then printf '%s' "$directive"; return 0; fi
     # A safety net only: every .sh and .bash file in the tree today carries a
     # shebang or a directive. bash, because this repo is bash throughout -- a
