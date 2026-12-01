@@ -72,6 +72,8 @@ The skill always checks `~/.ssh` permissions first, then asks which tasks to run
 
 Change commands are dry runs until you add `--apply`. Paths come from
 `ENV_SSH_ENV_DIR` (else `$BU`) and `ENV_SSH_SSH_HOME` (else `~/.ssh`).
+`env-doctor` checks `~/.ssh` against the same `ENV_SSH_ENV_DIR`, so a repo
+that layers its own `ssh/` on top of env is not reported as unlinked.
 
 ## Moving from the old layout
 

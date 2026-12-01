@@ -304,13 +304,40 @@ setup_log() {
 
 backup() { [ -e "$1" ] || [ -L "$1" ] || return 0; cp -P "$1" "$1.bak-$STAMP" && { ok "Backed up $1 -> $1.bak-$STAMP"; setup_log "BACKUP $1 -> $1.bak-$STAMP"; }; }
 
-# link_to TARGET LINK  -> make LINK a symlink to TARGET, backing up whatever was there
+# link_to TARGET LINK [BACKUP_DIR]  -> make LINK a symlink to TARGET.
+# - LINK already a symlink: re-point it. No backup file: the old target is in the
+#   change log (RELINK), and a backup of a link is only another link.
+# - LINK a real file or folder: MOVE it aside (cp -P cannot copy a folder, which
+#   used to lose it), to LINK.bak-STAMP, or into BACKUP_DIR when given. Pass
+#   BACKUP_DIR when LINK sits in a folder an app scans, e.g. ~/.claude/skills,
+#   where a <name>.bak-STAMP folder would load as a second copy of the skill.
 link_to() {
-    local target="$1" link="$2"
-    if [ -L "$link" ] && [ "$(readlink "$link")" = "$target" ]; then ok "$link already linked"; return 0; fi
-    backup "$link"
-    rm -rf "$link"
+    local target="$1" link="$2" bdir="${3:-}" old dest
+    if [ -L "$link" ]; then
+        old="$(readlink "$link")"
+        if [ "$old" = "$target" ]; then ok "$link already linked"; return 0; fi
+        rm -f "$link" || return 1
+        ln -s "$target" "$link" && { ok "Re-linked $link -> $target (was -> $old)"; setup_log "RELINK $link -> $target (was -> $old)"; }
+        return
+    fi
+    if [ -e "$link" ]; then
+        dest="$link.bak-$STAMP"
+        if [ -n "$bdir" ]; then mkdir -p "$bdir" || return 1; dest="$bdir/$(basename "$link").bak-$STAMP"; fi
+        mv "$link" "$dest" || { warn "Could not move $link aside; left it alone"; return 1; }
+        ok "Backed up $link -> $dest"; setup_log "BACKUP $link -> $dest"
+    fi
     ln -s "$target" "$link" && { ok "Linked $link -> $target"; setup_log "LINK $link -> $target"; }
+}
+
+# claude_skill_kind DIR -> "skill" when DIR has a SKILL.md; "helper" when it is a
+# shared kit that skills call by path under ~/.claude/skills (gu-common: every
+# /gu-* skill runs ~/.claude/skills/gu-common/bin/gu and reads its CONVENTIONS.md),
+# marked by a CONVENTIONS.md or a bin/ folder; nothing for anything else (synced/
+# and other app folders). setup-env.sh links both kinds; env-doctor checks both.
+claude_skill_kind() {
+    if [ -f "$1/SKILL.md" ]; then echo skill
+    elif [ -f "$1/CONVENTIONS.md" ] || [ -d "$1/bin" ]; then echo helper
+    fi
 }
 
 # env_conf_get KEY [FILE]  -> the value of KEY in env.conf, or nothing.
@@ -745,7 +772,8 @@ do_claude() {
     need_checkout || return 0
     # Skills live in the repo's claude/skills/. When ~/.claude is a symlink to the
     # repo's claude/ folder (the normal setup), settings and skills are already in
-    # place. Otherwise link settings.json and each skill individually.
+    # place. Otherwise link settings.json, each skill and each helper kit (gu-common)
+    # individually.
     local CLAUDE_HOME="$HOME/.claude" skill
     if [ -L "$CLAUDE_HOME" ] && [ "$(cd "$CLAUDE_HOME" 2>/dev/null && pwd -P)" = "$(cd "$ENV_DIR/claude" 2>/dev/null && pwd -P)" ]; then
         ok "~/.claude is the repo's claude/ folder; settings and skills are already in place"
@@ -762,9 +790,11 @@ do_claude() {
             fi
         fi
         for skill in "$ENV_DIR"/claude/skills/*/; do
-            [ -f "$skill/SKILL.md" ] || continue      # skips synced/ and other app folders
             skill="${skill%/}"
-            link_to "$skill" "$CLAUDE_HOME/skills/$(basename "$skill")"
+            # Skills and the helper kits they call (gu-common); skips synced/ and other app folders
+            [ -n "$(claude_skill_kind "$skill")" ] || continue
+            # Backups go outside skills/: Claude would load <name>.bak-* as a skill.
+            link_to "$skill" "$CLAUDE_HOME/skills/$(basename "$skill")" "$CLAUDE_HOME/skills-backup"
         done
     fi
 

@@ -7,7 +7,8 @@
 #   Checks that everything setup-env.sh wires up is still in place: the shell
 #   startup line and PATH, .env.host and WORK, the git/curl/gh/sqlite3
 #   prerequisites, ~/.claude settings and skills (each SKILL.md must have a
-#   name and description), Claude Code Mode (see docs/claude-code.md),
+#   name and description) and the helper kits they call such as gu-common,
+#   Claude Code Mode (see docs/claude-code.md),
 #   the ~/.ssh links and permissions, Cursor settings and
 #   IDE mode, the Desktop shortcuts for WORK, and which dev tools are installed.
 #   It changes nothing. Every problem line says how to fix it.
@@ -137,7 +138,20 @@ n_skills=0; n_bad=0; n_unlinked=0; unlinked=""
 for d in "$BU"/claude/skills/*/; do
     [ -d "$d" ] || continue
     d="${d%/}"; name="$(basename "$d")"
-    [ -f "$d/SKILL.md" ] || continue                  # helper folders (gu-common, synced) are not skills
+    kind="$(claude_skill_kind "$d")"
+    if [ "$kind" = helper ]; then
+        # A shared kit the skills run by path (gu-common): without its link every
+        # skill that uses it fails with "No such file or directory".
+        if [ "$CLAUDE_VIA_DIR" -eq 1 ] || [ "$(phys "$CH/skills/$name")" = "$(phys "$d")" ]; then
+            good "skill helper $name reachable from ~/.claude/skills"
+        elif [ ! -e "$CH/skills/$name" ]; then
+            fail "skill helper $name not linked into ~/.claude/skills (the skills that call ~/.claude/skills/$name fail). Fix: ./setup-env.sh --only claude"
+        else
+            warn "~/.claude/skills/$name is not the repo's $name (a copy goes stale). Fix: ./setup-env.sh --only claude"
+        fi
+        continue
+    fi
+    [ "$kind" = skill ] || continue                   # synced/ and other app folders are not skills
     n_skills=$((n_skills + 1))
     # Front matter: first line ---, then name: and description: before the closing ---
     if ! awk 'NR==1 && $0!="---"{exit} NR>1 && /^---$/{done=1; exit} /^name:/{n=1} /^description:/{d=1} END{exit !(done && n && d)}' "$d/SKILL.md"; then
@@ -155,6 +169,10 @@ if [ -d "$CH/skills" ]; then
     for l in "$CH"/skills/*; do
         [ -L "$l" ] && [ ! -e "$l" ] && warn "dangling skill link: $l. Fix: rm \"$l\" then ./setup-env.sh --only claude"
     done
+    # Backups left in skills/ by older setup runs load as duplicate skills.
+    n_bak=0
+    for l in "$CH"/skills/*.bak-*; do { [ -e "$l" ] || [ -L "$l" ]; } && n_bak=$((n_bak + 1)); done
+    [ "$n_bak" -eq 0 ] || warn "$n_bak backup(s) named *.bak-* in ~/.claude/skills load as duplicate skills. Fix: mkdir -p ~/.claude/skills-backup && mv ~/.claude/skills/*.bak-* ~/.claude/skills-backup/"
 fi
 
 CLAUDE_SETTINGS="$CH/settings.json"
@@ -241,12 +259,15 @@ fi
 
 # ---- SSH -------------------------------------------------------------------------
 section "SSH"
-if [ -d "$BU/ssh" ]; then
-    if same_file "$HOME/.ssh/config" "$BU/ssh/config"; then good "~/.ssh/config is the repo's ssh/config"
+# ENV_SSH_ENV_DIR (set by an overlay repo that owns ~/.ssh) moves the SSH
+# config out of env; check against that repo's ssh/, as /env-ssh does.
+SSH_REPO="${ENV_SSH_ENV_DIR:-$BU}"
+if [ -d "$SSH_REPO/ssh" ]; then
+    if same_file "$HOME/.ssh/config" "$SSH_REPO/ssh/config"; then good "~/.ssh/config is the repo's ssh/config"
     else warn "~/.ssh/config is not the repo's. Fix: ./setup-env.sh --only ssh (or the /env-ssh skill)"; fi
-    if [ -L "$HOME/.ssh/config.d" ] && [ "$(phys "$HOME/.ssh/config.d")" = "$(phys "$BU/ssh/config.d")" ]; then good "~/.ssh/config.d is the repo's ssh/config.d"
+    if [ -L "$HOME/.ssh/config.d" ] && [ "$(phys "$HOME/.ssh/config.d")" = "$(phys "$SSH_REPO/ssh/config.d")" ]; then good "~/.ssh/config.d is the repo's ssh/config.d"
     else warn "~/.ssh/config.d is not the repo's. Fix: ./setup-env.sh --only ssh"; fi
-    [ -f "$BU/ssh/config.d/local.conf" ] && good "local.conf (your user/key) present" \
+    [ -f "$SSH_REPO/ssh/config.d/local.conf" ] && good "local.conf (your user/key) present" \
         || warn "ssh/config.d/local.conf missing: ssh will use your login name. Fix: ./setup-env.sh --only ssh"
 fi
 if [ -d "$HOME/.ssh" ]; then

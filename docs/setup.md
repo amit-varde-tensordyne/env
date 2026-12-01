@@ -52,8 +52,11 @@ Without `git` it falls back to a tarball download.
 Already have a clone? Run `./setup-env.sh` (or `./bootstrap.sh`) from inside it.
 `setup-env.sh` loads `lib/common.bash` and will not run as a lone downloaded file.
 
-`setup-env.sh` asks before each step, backs up anything it replaces
-(`<file>.bak-<timestamp>`), and is safe to re-run.
+`setup-env.sh` asks before each step, backs up any real file or folder it
+replaces (`<file>.bak-<timestamp>`), and is safe to re-run. A link it re-points
+is not backed up; the change log (`~/.setup-env.log`) records the old target.
+Skill backups go to `~/.claude/skills-backup/`, not `~/.claude/skills/`, where
+Claude would load them as duplicate skills (`env-doctor` warns about any left there).
 
 | Option | Effect |
 |---|---|
@@ -76,7 +79,7 @@ Already have a clone? Run `./setup-env.sh` (or `./bootstrap.sh`) from inside it.
 | Dotfiles (`dotfiles`) | Installs the portable `~/.zshrc`, `~/.bashrc` and `~/.cshrc` as copies, never links, since the next step appends to `~/.zshrc`. Each sources its own `~/.<name>.local` last, which is where employer and machine settings go and is never committed. An existing file that differs is only replaced if you say so, and is backed up first. Also optional (default no): links `~/.vimrc` and creates `~/.gitconfig` from the template, each only when you have none |
 | Shell (`shell`) | Adds `source <repo>/env.sh` to `~/.zshrc`, `~/.bashrc` or `~/.bash_profile`. Runs after `dotfiles` for that reason |
 | SSH (`ssh`) | Links `~/.ssh/config` to `ssh/config` and `~/.ssh/config.d` to `ssh/config.d`; writes your user/key to `ssh/config.d/local.conf` (git-ignored); links `~/.ssh/perms.sh`; decrypts each published `ssh/config.d/*.conf.gpg` to its git-ignored plaintext, and warns when `ssh/config` has no `Include` line for the result. With `--authorize-keys`, also appends `.ssh/keys/*.pub` to `~/.ssh/authorized_keys` ([Privacy](privacy.md#ssh-host-config)) |
-| Claude Code (`claude`) | Links `claude/settings.json` and `claude/skills/*` into `~/.claude` (or uses a `~/.claude` → `claude/` symlink). Shared settings enable [Code Mode](claude-code.md) in terminal `claude` by default |
+| Claude Code (`claude`) | Links `claude/settings.json`, every skill in `claude/skills/` and the `gu-common` helper they share into `~/.claude` (or uses a `~/.claude` → `claude/` symlink). Shared settings enable [Code Mode](claude-code.md) in terminal `claude` by default |
 | Cursor (`cursor`) | Runs `cursor-sync apply` (settings link, extensions) and warns if Cursor will start in Agents mode ([details](cursor.md)) |
 | Tools (`tools`) | Pick tools from a numbered menu (each shows installed + version, or missing), or pass `--tools`. Nothing is installed unless you choose it ([details](#tools)) |
 | Desktop shortcuts (`shortcuts`) | Optional (default no): runs `create-work-shortcuts` ([details](#desktop-shortcuts)) |
@@ -156,6 +159,10 @@ first.
   hook in linked worktrees, against a throwaway repo
 - `tests/test-gu-fork.sh` — `gu fork` wire, status, pull, land, send and take
   against a throwaway original and fork
+- `tests/test-claude-skill-links.sh` — `setup-env.sh`'s claude step links every
+  skill and the `gu-common` helper kit into `~/.claude/skills`, moves a replaced
+  folder to `~/.claude/skills-backup/` with its contents, and `env-doctor`
+  flags an unlinked helper kit or a leftover `*.bak-*`
 - `tests/test-bootstrap.sh` — `bootstrap.sh`'s prompts through a pseudo-terminal
   against a local bare repo and a fake `gh` (needs `expect`)
 - `tests/test-create-cursor-shortcut.sh` — macOS only
