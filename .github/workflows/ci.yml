@@ -128,6 +128,10 @@ jobs:
       - name: Same-second backups keep distinct names
         run: ./tests/test-backup-names.sh
 
+      # An overlay repo keeps env as a submodule, whose .git is a file.
+      - name: env-doctor tells a clone, a submodule and a copy apart
+        run: ./tests/test-doctor-repo-kind.sh
+
       # The alias file defines shell functions. zsh expands aliases at parse
       # time, so a pre-existing alias of one of those names aborts the rest of
       # the file. This proves the guard holds and that no rc template collides.

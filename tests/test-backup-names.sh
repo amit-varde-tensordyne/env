@@ -12,7 +12,7 @@
 # Usage: tests/test-backup-names.sh
 # Exit:  0 all checks passed, 1 a check failed
 # -----------------------------------------------------------------------------
-# shellcheck disable=SC2016  # the check conditions are single-quoted on purpose: check() evals them
+# shellcheck disable=SC2016,SC2034  # check() evals the single-quoted conditions, which read these variables
 set -uo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

@@ -166,6 +166,9 @@ first.
 - `tests/test-backup-names.sh` — two backups of one file in the same second get
   `.bak-<timestamp>` and `.bak-<timestamp>-1`, so the second never overwrites
   the first (`backup()` and `link_to()` in `lib/common.bash`)
+- `tests/test-doctor-repo-kind.sh` — `env-doctor` reports a clone, a submodule
+  (whose `.git` is a file) and a plain copy correctly, and does not take a copy
+  inside another repo for a clone
 - `tests/test-bootstrap.sh` — `bootstrap.sh`'s prompts through a pseudo-terminal
   against a local bare repo and a fake `gh` (needs `expect`)
 - `tests/test-create-cursor-shortcut.sh` — macOS only

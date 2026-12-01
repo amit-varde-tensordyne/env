@@ -64,7 +64,14 @@ OS="$(uname -s)"
 # ---- Repo and shell ------------------------------------------------------------
 section "Repo and shell"
 if [ -f "$BU/env.sh" ]; then good "env.sh found in $BU"; else fail "$BU/env.sh missing: re-run bootstrap.sh"; fi
-if [ -d "$BU/.git" ]; then
+# A clone has a .git folder; a submodule or a linked worktree has a .git FILE.
+# Either way BU must be the top of its own work tree, not a folder inside another
+# repo. A submodule is updated from its parent, which pins one commit.
+top="$(git -C "$BU" rev-parse --show-toplevel 2>/dev/null)"
+super="$(git -C "$BU" rev-parse --show-superproject-working-tree 2>/dev/null)"
+if [ -e "$BU/.git" ] && [ -n "$top" ] && [ "$(phys "$top")" = "$(phys "$BU")" ] && [ -n "$super" ]; then
+    good "git submodule of $super at $(git -C "$BU" rev-parse --short HEAD 2>/dev/null). Update it from there: git -C \"$super\" submodule update --remote $(basename "$BU")"
+elif [ -e "$BU/.git" ] && [ -n "$top" ] && [ "$(phys "$top")" = "$(phys "$BU")" ]; then
     br="$(git -C "$BU" rev-parse --abbrev-ref HEAD 2>/dev/null)"
     good "git clone on branch ${br:-?}"
     # A fork: the original is the `upstream` remote (bootstrap.sh --fork, /gu-fork-sync). No network here:
