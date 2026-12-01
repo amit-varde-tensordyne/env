@@ -304,12 +304,28 @@ setup_log() {
 
 backup() { [ -e "$1" ] || [ -L "$1" ] || return 0; cp -P "$1" "$1.bak-$STAMP" && { ok "Backed up $1 -> $1.bak-$STAMP"; setup_log "BACKUP $1 -> $1.bak-$STAMP"; }; }
 
-# link_to TARGET LINK  -> make LINK a symlink to TARGET, backing up whatever was there
+# link_to TARGET LINK [BACKUP_DIR]  -> make LINK a symlink to TARGET.
+# - LINK already a symlink: re-point it. No backup file: the old target is in the
+#   change log (RELINK), and a backup of a link is only another link.
+# - LINK a real file or folder: MOVE it aside (cp -P cannot copy a folder, which
+#   used to lose it), to LINK.bak-STAMP, or into BACKUP_DIR when given. Pass
+#   BACKUP_DIR when LINK sits in a folder an app scans, e.g. ~/.claude/skills,
+#   where a <name>.bak-STAMP folder would load as a second copy of the skill.
 link_to() {
-    local target="$1" link="$2"
-    if [ -L "$link" ] && [ "$(readlink "$link")" = "$target" ]; then ok "$link already linked"; return 0; fi
-    backup "$link"
-    rm -rf "$link"
+    local target="$1" link="$2" bdir="${3:-}" old dest
+    if [ -L "$link" ]; then
+        old="$(readlink "$link")"
+        if [ "$old" = "$target" ]; then ok "$link already linked"; return 0; fi
+        rm -f "$link" || return 1
+        ln -s "$target" "$link" && { ok "Re-linked $link -> $target (was -> $old)"; setup_log "RELINK $link -> $target (was -> $old)"; }
+        return
+    fi
+    if [ -e "$link" ]; then
+        dest="$link.bak-$STAMP"
+        if [ -n "$bdir" ]; then mkdir -p "$bdir" || return 1; dest="$bdir/$(basename "$link").bak-$STAMP"; fi
+        mv "$link" "$dest" || { warn "Could not move $link aside; left it alone"; return 1; }
+        ok "Backed up $link -> $dest"; setup_log "BACKUP $link -> $dest"
+    fi
     ln -s "$target" "$link" && { ok "Linked $link -> $target"; setup_log "LINK $link -> $target"; }
 }
 
@@ -777,7 +793,8 @@ do_claude() {
             skill="${skill%/}"
             # Skills and the helper kits they call (gu-common); skips synced/ and other app folders
             [ -n "$(claude_skill_kind "$skill")" ] || continue
-            link_to "$skill" "$CLAUDE_HOME/skills/$(basename "$skill")"
+            # Backups go outside skills/: Claude would load <name>.bak-* as a skill.
+            link_to "$skill" "$CLAUDE_HOME/skills/$(basename "$skill")" "$CLAUDE_HOME/skills-backup"
         done
     fi
 

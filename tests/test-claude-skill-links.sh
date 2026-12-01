@@ -67,6 +67,22 @@ check "env-doctor exits 1 (FAIL)" '[ "$rc" -eq 1 ]'
 out="$(bash "$REPO/setup-env.sh" -y --only claude </dev/null 2>&1)"
 check "setup-env.sh puts the link back" '[ -L "$SK/gu-common" ] && [ -f "$SK/gu-common/bin/gu" ]'
 
+echo "backups (link_to)"
+# Re-pointing a skill link must not leave <name>.bak-* in skills/ (Claude loads it
+# as a second copy of the skill), and a real folder must be moved, not lost.
+ln -sfn "$T" "$SK/gu-push"                         # a link to somewhere else
+rm -f "$SK/gu-auth"; mkdir "$SK/gu-auth"
+echo keep > "$SK/gu-auth/SKILL.md"                 # a real folder (a stale copy)
+out="$(bash "$REPO/setup-env.sh" -y --only claude </dev/null 2>&1)"
+check "re-pointed link goes to the repo again" '[ "$(phys "$SK/gu-push")" = "$(phys "$REPO/claude/skills/gu-push")" ]'
+check "nothing named *.bak-* is left in ~/.claude/skills" '[ -z "$(ls "$SK" | grep "\.bak-")" ]'
+check "the re-point is in the change log with the old target" 'grep -q "RELINK $SK/gu-push -> .* (was -> $T)" "$SETUP_ENV_LOG"'
+check "a real skill folder is moved to ~/.claude/skills-backup, contents kept" 'grep -qx keep "$HOME"/.claude/skills-backup/gu-auth.bak-*/SKILL.md'
+check "and gu-auth is then the repo's link" '[ -L "$SK/gu-auth" ] && [ -f "$SK/gu-auth/SKILL.md" ]'
+ln -s "$REPO/claude/skills/gu-push" "$SK/gu-push.bak-20000101-000000"
+out="$(bash "$REPO/bin/env-doctor" 2>&1)"
+check "env-doctor warns about a leftover *.bak-* in skills/" 'contains "$out" "backup(s) named *.bak-* in ~/.claude/skills"'
+
 echo
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

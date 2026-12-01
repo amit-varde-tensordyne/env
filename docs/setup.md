@@ -52,8 +52,11 @@ Without `git` it falls back to a tarball download.
 Already have a clone? Run `./setup-env.sh` (or `./bootstrap.sh`) from inside it.
 `setup-env.sh` loads `lib/common.bash` and will not run as a lone downloaded file.
 
-`setup-env.sh` asks before each step, backs up anything it replaces
-(`<file>.bak-<timestamp>`), and is safe to re-run.
+`setup-env.sh` asks before each step, backs up any real file or folder it
+replaces (`<file>.bak-<timestamp>`), and is safe to re-run. A link it re-points
+is not backed up; the change log (`~/.setup-env.log`) records the old target.
+Skill backups go to `~/.claude/skills-backup/`, not `~/.claude/skills/`, where
+Claude would load them as duplicate skills (`env-doctor` warns about any left there).
 
 | Option | Effect |
 |---|---|

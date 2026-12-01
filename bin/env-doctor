@@ -169,6 +169,10 @@ if [ -d "$CH/skills" ]; then
     for l in "$CH"/skills/*; do
         [ -L "$l" ] && [ ! -e "$l" ] && warn "dangling skill link: $l. Fix: rm \"$l\" then ./setup-env.sh --only claude"
     done
+    # Backups left in skills/ by older setup runs load as duplicate skills.
+    n_bak=0
+    for l in "$CH"/skills/*.bak-*; do { [ -e "$l" ] || [ -L "$l" ]; } && n_bak=$((n_bak + 1)); done
+    [ "$n_bak" -eq 0 ] || warn "$n_bak backup(s) named *.bak-* in ~/.claude/skills load as duplicate skills. Fix: mkdir -p ~/.claude/skills-backup && mv ~/.claude/skills/*.bak-* ~/.claude/skills-backup/"
 fi
 
 CLAUDE_SETTINGS="$CH/settings.json"
