@@ -1,5 +1,9 @@
+# shellcheck shell=bash
 # Portable ~/.bashrc  --  no secrets, no employer/host specifics.
 # Machine- or employer-specific settings belong in ~/.bashrc.local (never published).
+# The directive above is how this file tells CI's lint job what it is: it has no
+# shebang (it is sourced, never run) and no .sh name, so without it neither
+# `bash -n` nor shellcheck would ever look at it. See scripts/shell-files.sh.
 case $- in *i*) ;; *) return ;; esac
 
 export LANG=en_US.UTF-8

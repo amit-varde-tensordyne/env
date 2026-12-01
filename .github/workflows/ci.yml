@@ -54,36 +54,65 @@ jobs:
       - name: Install shellcheck
         run: sudo apt-get update && sudo apt-get install -y shellcheck
 
+      # Both gates below check exactly this list, so neither can drift from the
+      # other. scripts/shell-files.sh is the one definition of what a shell file
+      # is (shebang, .sh/.bash name, or a `# shellcheck shell=` directive) and
+      # holds the only exclusion list, with a reason beside each entry:
+      # dotfiles/cshrc (tcsh), dotfiles/vimrc (vim), dotfiles/zshrc (zsh, which
+      # shellcheck cannot be told about -- tests/test-env-load.sh parses it with
+      # `zsh -n` instead), env.conf (parsed as KEY=value, never sourced) and
+      # *.awk. There is no include list to keep up to date: a new shell file
+      # carries its own marker and both gates pick it up.
+      # Run `./scripts/shell-files.sh` locally to see what CI will check.
+      - name: List the shell files both gates check
+        run: |
+          set -eu
+          ./scripts/shell-files.sh -z > "${RUNNER_TEMP:-/tmp}/shell-files.z"
+          tr '\0' '\n' < "${RUNNER_TEMP:-/tmp}/shell-files.z"
+          n="$(tr -cd '\0' < "${RUNNER_TEMP:-/tmp}/shell-files.z" | wc -c | tr -d ' ')"
+          printf '%s shell file(s)\n' "$n"
+          # Both gates below iterate this list, so a detector that returns
+          # nothing would turn the whole lint job green while checking nothing.
+          # A floor, not a count: the tree carries about a hundred, so 50 only
+          # ever trips on a broken detector, never on ordinary churn.
+          if [ "$n" -lt 50 ]; then
+            echo "::error::scripts/shell-files.sh found only $n shell file(s); it is broken"
+            exit 1
+          fi
+
       # Every file bash should be able to parse. Catches a broken edit even in a
       # script no test happens to run.
       - name: bash -n over every shell file
         run: |
           set -u
           rc=0
-          while IFS= read -r f; do
-            [ -f "$f" ] || continue
-            first="$(head -1 "$f" 2>/dev/null || true)"
-            is_sh=0
-            case "$first" in '#!'*bash*|'#!'*/sh|'#!'*env' 'sh) is_sh=1 ;; esac
-            case "$f" in *.sh|*.bash) is_sh=1 ;; esac
-            case "$f" in dotfiles/cshrc|*.awk) is_sh=0 ;; esac
-            [ "$is_sh" -eq 1 ] || continue
+          while IFS= read -r -d '' rec; do
+            f="${rec#* }"
             if ! bash -n "$f"; then echo "::error file=$f::bash -n failed"; rc=1; fi
-          done <<EOF
-          $(git ls-files)
-          EOF
+          done < "${RUNNER_TEMP:-/tmp}/shell-files.z"
           exit $rc
 
       # --severity=error only, for now: the tree still has older style warnings,
       # and a gate that is red from day one gets ignored. Raising this to
       # "warning" is a deliberate follow-up, not a silent default.
+      #
+      # One shellcheck per file, with the dialect the file declared. An
+      # extensionless file with no shebang (dotfiles/bashrc) has nothing for
+      # shellcheck to infer from, so the dialect is always passed explicitly
+      # rather than left to chance.
       - name: shellcheck (errors)
         run: |
-          shellcheck --severity=error --external-sources \
-            bin/* lib/*.bash tools/*.sh scripts/*.sh tests/*.sh \
-            setup-env.sh bootstrap.sh env.sh \
-            claude/skills/gu-common/lib.sh claude/skills/gu-common/cmd/*.sh \
-            claude/skills/gu-common/bin/gu claude/skills/env-ssh/scripts/env-ssh.sh
+          set -u
+          rc=0
+          while IFS= read -r -d '' rec; do
+            dialect="${rec%% *}"
+            f="${rec#* }"
+            if ! shellcheck --severity=error --external-sources --shell="$dialect" "$f"; then
+              echo "::error file=$f::shellcheck failed"
+              rc=1
+            fi
+          done < "${RUNNER_TEMP:-/tmp}/shell-files.z"
+          exit $rc
 
   test:
     name: tests (${{ matrix.os }})
@@ -110,6 +139,14 @@ jobs:
       # fails the build when a copy drifts.
       - name: bootstrap.sh is in step with the repo
         run: ./tests/check-helper-drift.sh
+
+      # The lint job iterates what scripts/shell-files.sh prints, so a file it
+      # stops naming stops being linted and nothing goes red. This is the guard
+      # on that guard: the files that used to fall between the two lint steps
+      # are named, the exclusions are not, and nothing carrying a shell shebang
+      # is left out.
+      - name: every shell file is covered by the lint gates
+        run: ./tests/test-shell-files.sh
 
       # Each test builds a throwaway HOME, WORK and git repos under its own temp
       # directory and puts fakes for gh/ssh/curl on PATH, so none of this touches

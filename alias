@@ -6,6 +6,20 @@
 # This file is sourced by env.sh to provide short aliases for common commands
 # -----------------------------------------------------------------------------
 
+# -----------------------------------------------------------------------------
+# Every FUNCTION this file defines must be named below, and every function must
+# be defined BELOW this line. zsh expands aliases at PARSE time, so if an alias
+# of the same name already exists -- from your ~/.zshrc.local, an old ~/.alias,
+# or anything else -- then "name() {" does not merely warn. It is a parse error
+# that ABORTS THE REST OF THIS FILE, silently costing you every alias defined
+# below the failure. Clearing the alias first makes this file immune to whatever
+# a machine already has, which is why the guard sits at the top: a function
+# added anywhere further down is already covered.
+# tests/test-alias.sh fails the build if a function here is missing from this
+# list, so adding a function without guarding it cannot slip through.
+# -----------------------------------------------------------------------------
+unalias bckup so env-install pydev-install 2>/dev/null || true
+
 alias up='cd ..'                                                       # Go up one directory
 
 # =============================================================================
@@ -17,20 +31,22 @@ alias x='exit'                                                         # Exit th
 alias showfiles='defaults write com.apple.finder AppleShowAllFiles YES; killall Finder'  # Show hidden files in Finder
 alias hidefiles='defaults write com.apple.finder AppleShowAllFiles NO; killall Finder'   # Hide hidden files in Finder
 alias cleanup='find . -name "*.DS_Store" -type f -delete'              # Remove .DS_Store files
-alias bckup='f(){ out="backup-$1-$(date +%Y-%m-%d-%H-%M-%S).tar.gz"; shift; tar -czf "$out" "$@"; }; f'  # Create timestamped backup
 alias pbps='pbpaste'                                                   # Paste from clipboard
 
-# -----------------------------------------------------------------------------
-# Every FUNCTION this file defines must be named below. zsh expands aliases at
-# PARSE time, so if an alias of the same name already exists -- from your
-# ~/.zshrc.local, an old ~/.alias, or anything else -- then "name() {" does not
-# merely warn. It is a parse error that ABORTS THE REST OF THIS FILE, silently
-# costing you every alias defined below the failure. Clearing the alias first
-# makes this file immune to whatever a machine already has.
-# tests/test-alias.sh fails the build if a function here is missing from this
-# list, so adding a function without guarding it cannot slip through.
-# -----------------------------------------------------------------------------
-unalias so env-install pydev-install 2>/dev/null || true
+# Create timestamped backup: bckup <label> <path>... -> backup-<label>-<ts>.tar.gz
+# in the current directory. A function, not an alias: an alias cannot take
+# positional parameters, and the one that used to live here smuggled them in by
+# defining and calling an inner f(), which also leaked `out` into the shell.
+bckup() {
+    local out
+    if [ "$#" -lt 2 ]; then
+        echo "usage: bckup <label> <path>..." >&2
+        return 2
+    fi
+    out="backup-$1-$(date +%Y-%m-%d-%H-%M-%S).tar.gz"
+    shift
+    tar -czf "$out" "$@"
+}
 
 # Reload shell config (detects current shell and sources appropriate config file)
 so() {

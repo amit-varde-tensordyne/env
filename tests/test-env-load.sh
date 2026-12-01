@@ -200,7 +200,7 @@ CHAIN_FNS="$(printf '%s\n' "$CHAIN_FNS" | grep -v '^$' | sort -u)"
 check "found the chain's function names to alias ($(printf '%s\n' "$CHAIN_FNS" | wc -l | tr -d ' ') of them)" \
     "$([ -n "$CHAIN_FNS" ] && echo 0 || echo 1)"
 
-# The alias file deliberately clears these three, so they must end up functions.
+# The alias file deliberately clears the names below, so they must end up functions.
 GUARDED="$(sed -n 's/^unalias \(.*\) 2>\/dev\/null.*$/\1/p' "$REPO/alias" | tr ' ' '\n' | grep -v '^$')"
 # A name the chain defines that the alias file does NOT clear. After loading,
 # this one must still be the user's own alias: env.sh protects the parse without
@@ -236,7 +236,7 @@ EOF
     # The user's own alias must survive untouched...
     printf 'case "$(alias %s 2>/dev/null)" in *HOSTILE*) ;; *) echo "MISSING the user alias %s (env.sh destroyed it)" ;; esac\n' \
         "$KEEP" "$KEEP"
-    # ...while the three the alias file clears on purpose are functions.
+    # ...while the names the alias file clears on purpose are functions.
     while IFS= read -r fn; do
         [ -n "$fn" ] || continue
         printf 'typeset -f %s >/dev/null 2>&1 || echo "MISSING %s (the alias file should have made it a function)"\n' "$fn" "$fn"

@@ -76,7 +76,10 @@ want_for() { # path -> prints class (700, 644, private) or empty
   case "$base" in
     *.pub|config|known_hosts|known_hosts.old|config.bak*|known_hosts.bak*) echo 644 ;;
     *.sh) echo 700 ;;
-    *.pem|*.pem.bak*|authorized_keys|authorized_keys.bak*|*.conf|id_*|id_*.bak*) echo private ;;
+    # id_* already covers id_*.bak*, so there is no separate pattern for it.
+    # *.pem and authorized_keys do need theirs: a .bak suffix takes those names
+    # out of their own glob.
+    *.pem|*.pem.bak*|authorized_keys|authorized_keys.bak*|*.conf|id_*) echo private ;;
     *)
       if [ -f "$1" ] && head -n 1 "$1" | grep -q 'PRIVATE KEY'; then echo private
       else echo ""
