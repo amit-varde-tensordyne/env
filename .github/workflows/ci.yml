@@ -123,6 +123,11 @@ jobs:
       - name: Claude skills and the gu-common helper are linked
         run: ./tests/test-claude-skill-links.sh
 
+      # Two backups of one file in the same second (an overlay repo backing up
+      # ~/.zshrc right after setup-env.sh did) must not overwrite each other.
+      - name: Same-second backups keep distinct names
+        run: ./tests/test-backup-names.sh
+
       # The alias file defines shell functions. zsh expands aliases at parse
       # time, so a pre-existing alias of one of those names aborts the rest of
       # the file. This proves the guard holds and that no rc template collides.
