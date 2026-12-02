@@ -82,14 +82,14 @@ host config.
 | `bootstrap.sh` | Entry point: asks for `WORK`, fetches the repo, runs `setup-env.sh` |
 | `setup-env.sh` | The installer: pre-commit hook, shell rc, SSH, Claude Code, Cursor, dotfiles, tools and shortcuts |
 | `tools/` | `install.sh` orchestrator + `install_<name>.sh` per tool (macOS and Linux), each able to install, update or reinstall; shell: `env-install`, `pydev-install` |
-| `tests/` | Standalone bash scripts, each in a throwaway `HOME` and `WORK` with no network. `check-helper-drift.sh` keeps `bootstrap.sh` honest; the rest cover the tool manifest, the Claude skill links, `gu br`, `gu worktree`, `gu fork`, `test-gu-scope.sh` (the scope and option convention every `/gu-*` skill relies on), the bootstrap prompts and the Cursor shortcut ([CI](docs/setup.md#ci)) |
+| `tests/` | Standalone bash scripts, each in a throwaway `HOME` and `WORK` with no network. `check-helper-drift.sh` keeps `bootstrap.sh` honest; the rest cover the tool manifest, the Claude skill links, `gu br`, `gu worktree`, `gu fork`, `test-gu-scope.sh` (the scope and option convention every `/gu-*` skill relies on), `test-dotfile-include.sh` (the dotfile-variant block, under bash, zsh and tcsh), the bootstrap prompts and the Cursor shortcut ([CI](docs/setup.md#ci)) |
 | `bin/` | Commands, on `PATH` |
 | `lib/` | Shell modules (`init-*.bash` load automatically) and shared libraries: `common.bash`, `scan-patterns.bash` |
 | `alias` | Aliases and small functions |
 | `scripts/` | The publishing side: `export-*` scrubbers, `install-ssh-keys.sh`, `scan.sh` |
 | `ssh/` | Shared SSH config installed into `~/.ssh`: `config` (an explicit index) and `config.d/` (one file per host, plaintext git-ignored, `*.conf.gpg` published) |
 | `.ssh/` | Repo-side SSH material: `keys/*.pub` published on purpose, and `perms.sh` |
-| `dotfiles/` | `zshrc`, `bashrc`, `cshrc`, `vimrc` and `gitconfig.template` |
+| `dotfiles/` | `zshrc`, `bashrc`, `cshrc`, `vimrc` and `gitconfig.template`. The installed copies also carry a generated block that sources your own `~/.alias*`-style files (`DOTFILE_*` in `env.conf`) |
 | `cursor/` | Shared Cursor settings and extension list (`cursor-sync` applies them) |
 | `claude/` | Claude Code user settings, Code Mode default, and skills (`~/.claude` links here; see [Claude Code](docs/claude-code.md)) |
 | `docs/` | These docs |
@@ -103,4 +103,5 @@ host config.
 - Credentials belong in a secrets manager or the OS keychain, not in rc files or `settings.json` `env`.
 - Never copy: `~/.claude.json`, `.credentials*`, `projects/`, `history`, `todos/`, `shell-snapshots/`, `statsig/`, MCP configs containing tokens.
 - Machine- and employer-specific shell settings go in `~/.zshrc.local`, `~/.bashrc.local` or `~/.cshrc.local`, which the committed rc files source and which are never committed.
+- Your own dotfile variants — `~/.alias`, `~/.aliases`, `~/.alias.local`, `~/.company.alias`, `~/.exports`, `~/.functions`, `~/.path` — are sourced by the installed rc files from the `DOTFILE_*` globs in `env.conf` ([details](docs/setup.md#your-own-dotfile-variants)).
 - Per-employer git identity: use `[includeIf "gitdir:~/work/<employer>/"] path = ~/.gitconfig-<employer>` instead of one global email.

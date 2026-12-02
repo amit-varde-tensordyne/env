@@ -200,6 +200,13 @@ jobs:
       - name: gu scope and options
         run: ./tests/test-gu-scope.sh
 
+      # The dotfile-variant block runs at every login in three dialects, so this
+      # covers discovery and order, the safety skips (world-writable, swap files,
+      # .bak-<timestamp>, .env.host), the generated blocks under real bash, zsh
+      # and tcsh with a space in $HOME, and setup-env.sh --only dotfiles.
+      - name: dotfile variants
+        run: ./tests/test-dotfile-include.sh
+
       - name: bootstrap.sh prompts (pseudo-terminal)
         run: ./tests/test-bootstrap.sh
 

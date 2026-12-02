@@ -78,7 +78,7 @@ Claude would load them as duplicate skills (`env-doctor` warns about any left th
 | Repo (`repo`) | Clones via `gh` (logs in if needed), or pulls an existing clone. In a clone of a fork it adds the original as the `upstream` remote, with pushing disabled |
 | Pre-commit scan (`hooks`) | Installs a git pre-commit hook that runs `env-scan --staged`, so a commit carrying a secret, an absolute home path or a term from `.blocklist.local` is refused ([Privacy](privacy.md#the-two-gates)) |
 | `.env.host` (`host`) | Creates per-machine paths (`WORK`, `DL`, `DOCS`, `EDITOR_APP`) |
-| Dotfiles (`dotfiles`) | Installs the portable `~/.zshrc`, `~/.bashrc` and `~/.cshrc` as copies, never links, since the next step appends to `~/.zshrc`. Each sources its own `~/.<name>.local` last, which is where employer and machine settings go and is never committed. An existing file that differs is only replaced if you say so, and is backed up first. Also optional (default no): links `~/.vimrc` and creates `~/.gitconfig` from the template, each only when you have none |
+| Dotfiles (`dotfiles`) | Installs the portable `~/.zshrc`, `~/.bashrc` and `~/.cshrc` as copies, never links, since the next step appends to `~/.zshrc`. Each sources its own `~/.<name>.local` last, which is where employer and machine settings go and is never committed. An existing file that differs is only replaced if you say so, and is backed up first. Then writes the [dotfile-variant block](#your-own-dotfile-variants) into each of those rc files. Also optional (default no): links `~/.vimrc` and creates `~/.gitconfig` from the template, each only when you have none |
 | Shell (`shell`) | Adds `source <repo>/env.sh` to `~/.zshrc`, `~/.bashrc` or `~/.bash_profile`. Runs after `dotfiles` for that reason |
 | SSH (`ssh`) | Links `~/.ssh/config` to `ssh/config` and `~/.ssh/config.d` to `ssh/config.d`; writes your user/key to `ssh/config.d/local.conf` (git-ignored); links `~/.ssh/perms.sh`; decrypts each published `ssh/config.d/*.conf.gpg` to its git-ignored plaintext, and warns when `ssh/config` has no `Include` line for the result. With `--authorize-keys`, also appends `.ssh/keys/*.pub` to `~/.ssh/authorized_keys` ([Privacy](privacy.md#ssh-host-config)) |
 | Claude Code (`claude`) | Links `claude/settings.json`, every skill in `claude/skills/` and the `gu-common` helper they share into `~/.claude` (or uses a `~/.claude` → `claude/` symlink). Shared settings enable [Code Mode](claude-code.md) in terminal `claude` by default |
@@ -109,6 +109,56 @@ tool, so the manifest matches the machine.
 
 Choosing a tool that is already installed runs its installer, which leaves a present
 tool alone. A real reinstall is not offered yet.
+
+## Your own dotfile variants
+
+You may already keep aliases and exports in files of your own: `~/.alias`,
+`~/.aliases`, `~/.alias.local`, `~/.aliases.work`, `~/.company.alias`,
+`~/.aliasd`, `~/.exports`, `~/.functions`, `~/.path`. The `dotfiles` step writes
+a marked block into `~/.zshrc`, `~/.bashrc` and `~/.cshrc` that sources every
+one it finds, so you do not have to add a `source` line per file per shell.
+
+```text
+# >>> env dotfiles (setup-env.sh) >>>
+...
+# <<< env dotfiles (setup-env.sh) <<<
+```
+
+**The globs live in `env.conf`**, as one `DOTFILE_*` list per family (alias,
+profile, env/exports, functions/path), plus `DOTFILE_EXCLUDE` and
+`DOTFILE_SKIP_SUFFIX`. That file is the only place to change them:
+
+```bash
+$EDITOR env.conf          # edit the DOTFILE_* lists
+./setup-env.sh --only dotfiles
+```
+
+Re-running rewrites the block in place, so the lists and your rc files cannot
+drift. Nothing is read from `env.conf` at login — the globs are baked into the
+block — so your rc files keep working with no repo present. The block is added
+even to an rc file you have customized, which a plain copy would refuse to
+touch, and your own `~/.<name>.local` line stays last.
+
+Things worth knowing:
+
+- **Order** is the `env.conf` order, alphabetical within a glob, and every
+  `.local` match last, so `~/.alias.local` still wins over `~/.alias`.
+- **Only a regular file you own is sourced.** A file that is group- or
+  world-writable is skipped: it would otherwise run as you at every login, which
+  matters on a shared or NFS home. `env-doctor` names anything skipped and why.
+- **Debris is ignored**: editor swap files, `*.bak-<timestamp>` copies (which
+  `setup-env.sh` itself writes), `*.gpg`, and the rc files and `~/.env.host`,
+  which are already sourced by something else.
+- **Write `.*.alias`, not `*.alias`.** A shell glob's `*` never matches a
+  leading dot, so `*.alias` would match `notes.alias` and miss `.company.alias`.
+- **`ENV_DOTFILES_OFF=1`** skips the whole block for one shell, which is the
+  quickest way to tell whether one of your own files is behind a problem.
+- **tcsh** gets the same block in csh, with two limits it cannot avoid: it
+  cannot test for a group- or world-writable file, and its `foreach` splits on
+  whitespace with no way to quote, so with a space in `$HOME` it sources nothing
+  rather than source a wrong path. bash and zsh have neither limit.
+- `./scripts/export-dotfiles.sh` exports these files too, not just the rc files,
+  since they are the ones most likely to hold employer aliases and hostnames.
 
 ## Checking a machine
 

@@ -1,9 +1,31 @@
 #!/usr/bin/env bash
 # Produce scrubbed COPIES of your real shell rc files in _review/dotfiles/ for you to read before publishing.
-# Usage: ./scripts/export-dotfiles.sh [file ...]      default: ~/.zshrc ~/.bashrc ~/.cshrc ~/.tcshrc ~/.zprofile ~/.bash_profile
+# Usage: ./scripts/export-dotfiles.sh [file ...]
+#   default: the rc files below, PLUS every dotfile variant your shells source
+#   (the DOTFILE_* globs in env.conf -- ~/.alias, ~/.aliases, ~/.alias.local,
+#   ~/.company.alias, ~/.exports, ~/.functions and so on). Those are exactly the
+#   files most likely to hold employer aliases, hostnames and paths, so leaving
+#   them out of the export was a hole: you would publish dotfiles/ having
+#   reviewed only half of what your shell actually loads.
 set -u; . "$(dirname "$0")/lib.sh"
+# scripts/lib.sh stays dependency-free on purpose (see its header), so this one
+# script opts in to lib/common.bash for dotfile_candidates. It is run by hand and
+# never on the login path, so the cost is nothing.
+# shellcheck source=../lib/common.bash
+. "$ROOT/lib/common.bash"
 OUT="$ROOT/_review/dotfiles"; mkdir -p "$OUT"; BL="$(blocklist_pattern)"
-[ $# -eq 0 ] && set -- "$HOME/.zshrc" "$HOME/.bashrc" "$HOME/.cshrc" "$HOME/.tcshrc" "$HOME/.zprofile" "$HOME/.bash_profile"
+if [ $# -eq 0 ]; then
+  set -- "$HOME/.zshrc" "$HOME/.bashrc" "$HOME/.cshrc" "$HOME/.tcshrc" "$HOME/.zprofile" "$HOME/.bash_profile"
+  # Only the ones a shell really sources: a skipped or debris match is not yours
+  # to review. Read with -r so a name with a space or backslash survives.
+  while IFS='|' read -r _st _path; do
+    [ "$_st" = source ] || continue
+    set -- "$@" "$_path"
+  done <<EOF
+$(dotfile_candidates)
+EOF
+  unset _st _path
+fi
 for src in "$@"; do
   [ -f "$src" ] || { echo "skip (not found): $src"; continue; }
   name="$(basename "$src" | sed 's/^\.//')"; dst="$OUT/$name"; rm_log="$OUT/$name.removed.txt"; : > "$rm_log"

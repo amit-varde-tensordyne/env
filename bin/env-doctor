@@ -116,6 +116,42 @@ else
     warn ".env.host missing. Fix: ./setup-env.sh --only host"
 fi
 
+# ---- Dotfile variants ------------------------------------------------------------
+# What the DOTFILE_* globs in env.conf actually match in $HOME right now: which
+# files a new shell sources, which were skipped and why. The block in each rc
+# file applies the same lists, so this is a report on real behaviour, not a guess.
+section "Dotfile variants (DOTFILE_* in env.conf)"
+if ! command -v dotfile_candidates >/dev/null 2>&1; then
+    warn "lib/common.bash has no dotfile_candidates: this checkout predates the dotfile-variant block. Fix: git pull"
+else
+    df_src=0; df_skip=0; df_debris=0
+    while IFS='|' read -r st path; do
+        [ -n "$st" ] || continue
+        case "$st" in
+            source)  df_src=$((df_src + 1));    good "sources ${path#$HOME/}" ;;
+            skip:*)  df_skip=$((df_skip + 1));  warn "skips ${path#$HOME/}: ${st#skip:}" ;;
+            debris)  df_debris=$((df_debris + 1)) ;;
+        esac
+    done <<EOF
+$(dotfile_candidates)
+EOF
+    [ "$df_debris" -eq 0 ] || good "$df_debris matched file(s) ignored as debris (swap, .bak-*, excluded names)"
+    if [ "$df_src" -eq 0 ] && [ "$df_skip" -eq 0 ]; then
+        good "no dotfile variants in $HOME (nothing to source)"
+    fi
+    # The block has to be IN the rc files for any of the above to happen.
+    df_rc_missing=""
+    for rc in "$HOME/.zshrc" "$HOME/.bashrc" "$HOME/.cshrc"; do
+        [ -f "$rc" ] || continue
+        grep -qsF "$DOTFILE_BEGIN" "$rc" || df_rc_missing="$df_rc_missing ${rc#$HOME/}"
+    done
+    if [ -n "$df_rc_missing" ]; then
+        warn "no dotfile-variant block in:$df_rc_missing (those shells source none of the above). Fix: ./setup-env.sh --only dotfiles"
+    else
+        good "every installed rc file has the dotfile-variant block"
+    fi
+fi
+
 # ---- Prerequisites ---------------------------------------------------------------
 section "Prerequisites"
 for t in git curl sqlite3; do
