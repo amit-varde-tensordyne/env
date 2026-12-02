@@ -1,6 +1,7 @@
 ---
 name: gu-auth
 description: Set up, check and fix GitHub CLI authentication - log in, refresh an invalid token, add scopes, authorize SSO, choose HTTPS or SSH, make git use gh credentials, switch accounts. Use when gh says "token is invalid", "not logged in", HTTP 401/403, SAML enforcement, missing scope, git asks for a password, or the user says "log in to GitHub", "fix gh auth".
+argument-hint: "(no arguments: it diagnoses this machine)"
 ---
 
 # GitHub auth

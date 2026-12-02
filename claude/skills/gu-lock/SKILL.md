@@ -1,7 +1,7 @@
 ---
 name: gu-lock
 description: Lock repos under ~/work against accidental changes - blocks commits, branch switches, resets, pulls, stashes and pushes (even --no-verify) while fetch still works; optionally makes tracked files read-only; drops group/other access. Undo with /gu-unlock. Use for "/gu-lock", "lock rock", "freeze this repo", "make pyxis read-only", "which repos are locked".
-argument-hint: "<repo>... [--level git|files|full] [--recursive] [--reason TEXT] | status"
+argument-hint: "[repo ...] [--status] [--level git|files|full] [--recursive] [--reason TEXT]"
 ---
 
 # Lock repos
@@ -19,13 +19,18 @@ the execute bits, because literal 700/755 would show every file as a mode change
 `git` alone does not protect uncommitted edits from `reset --hard`, `checkout -- f` or `clean`.
 Repo hooks are off while a repo is locked.
 
-1. `gu locks` shows the current state. With no repo or `status`, show it and stop.
+1. `gu lock --status [repo...]` shows the current state (`--all-repos` for the whole tree; `gu locks`
+   is the same report). If the user only asked which repos are locked, show it and stop.
+   The repo to lock is the shared scope rule (CONVENTIONS.md): this repo, or the ones named.
+   `/gu-lock-all` is every repo under `$WORK`.
 2. `gu ctx <repo> --no-gh` shows dirty files, any operation in progress and submodules.
 3. Ask only what the arguments leave open:
    - Level: recommend `full` if the repo is dirty or the user said "read-only". Warn
      that `files`/`full` break in-tree builds (EDA repos).
    - `Include submodules` (`--recursive`) when any are initialized.
    - The reason, in the user's words.
-4. Run `gu lock <repo> --level L [--recursive] --reason "..."`. On `(sandbox? ...)`,
+4. Freezing a repo is not something to do by accident, so confirm first even when the arguments
+   leave nothing open: name the repo, the level, what it blocks and the reason, and get an explicit
+   yes. Then run `gu lock [repo] --level L [--recursive] --reason "..."`. On `(sandbox? ...)`,
    nothing was changed; give the user the printed `! gu lock ...` command.
-5. Verify with `gu locks`. Report the level, what's blocked, and "undo: /gu-unlock <repo>".
+5. Verify with `gu lock --status`. Report the level, what's blocked, and "undo: /gu-unlock <repo>".

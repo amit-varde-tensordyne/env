@@ -1,15 +1,17 @@
 ---
 name: gu-pr-status
 description: Where pull requests stand - my open PRs, PRs waiting on my review, CI checks, review decision, mergeability, conflicts, unresolved threads, and diagnosis of failing GitHub Actions jobs from their logs. Use for "status of my PR", "why is CI red", "is my PR approved / mergeable", "what PRs need my review", "show failing checks".
-argument-hint: "[pr-number | url | branch]"
+argument-hint: "[pr-number | url | branch] [--repo owner/name]"
 ---
 
 # PR status and CI triage
 
 Follow `~/.claude/skills/gu-common/CONVENTIONS.md`. `gu` = `bash ~/.claude/skills/gu-common/bin/gu`. Everything here is read-only.
 
-1. **Which PR:** with an argument, use it. Otherwise ask: `This branch's PR` (if `gu ctx` shows one) ·
-   `All my open PRs` (`gu prs mine`) · `Waiting on my review` (`gu prs review`) · `A specific PR`.
+1. **Which PR:** with an argument, use it. Otherwise this repo's: `This branch's PR` (if `gu ctx`
+   shows one) · `This repo's open PRs` (`gu prs --here`) · `A specific PR`. Your PRs and reviews
+   across every repo are `/gu-pr-status-all` (`gu prs --mine`, `gu prs --review`) - offer it in one
+   line when the user asked more broadly than this repo.
    For a list, offer up to 4, failing or changes-requested first.
 2. **Detail:** `gu pr <n> [--repo o/r]` gives CI with failing and pending names, review, mergeability, behind, unresolved
    thread count and merge options. Summarize it in a short table. `gu threads <n>` lists the unresolved threads.

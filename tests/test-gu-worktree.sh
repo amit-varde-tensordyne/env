@@ -105,11 +105,13 @@ check "/tmp/x is refused" "$([ "$RC" -ne 0 ] && echo 0 || echo 1)" "$(cat "$T/er
 check "bad2 was not created" "$(absent bad2)"
 
 echo "4. list shows the worktree; ws does not list it as a repo"
-gu worktree list
+# These run from the env checkout, not from inside $WORK, so they name the repo:
+# with no argument the scope is the repo you are in (tests/test-gu-scope.sh).
+gu worktree list demo
 check "list shows feature" "$(has "$OUT" "$(physical "$FEAT")")"
 check "list marks the main checkout" "$(has "$OUT" "demo|$(physical "$DEMO")|main|0|main")"
 check "a branch at the default tip is not merged" "$(lacks "$OUT" "merged")"
-gu ws
+gu ws --all-repos
 check "ws does not list worktrees as repos" "$(lacks "$OUT" "worktrees")"
 check "add excludes .claude/worktrees from git status" "$(has "$(cat "$DEMO/.git/info/exclude")" ".claude/worktrees/")"
 check "the main checkout is not dirty" "$([ -z "$(git -C "$DEMO" status --porcelain)" ] && echo 0 || echo 1)"
@@ -291,7 +293,7 @@ check "a forced-color error keeps its exit code" "$([ "$RC" -eq 1 ] && echo 0 ||
 RC=0; OUT=$(GU_COLOR=never WORK="$WORK" bash "$U" worktree list demo 2>&1) || RC=$?
 check "GU_COLOR=never stays plain" "$(has "$OUT" "repo|path|branch|dirty|notes")"
 aliases=$(bash -c 'shopt -s expand_aliases; source "$1/alias" >/dev/null 2>&1; alias' _ "$REPO")
-check "wt aliases are defined" "$(has "$aliases" "alias wt-rm='gu worktree remove --delete-branch'")"
+check "wt aliases are defined" "$(has "$aliases" "alias wt-rm='gu worktree --remove --delete-branch'")"
 check "wt-reset alias is defined" "$(has "$aliases" "alias wt-reset=")"
 for a in gu-ws gu-ctx gu-prs gu-pr gu-ci gu-threads gu-branches gu-lock gu-unlock gu-locks gu-readme \
          gu-release gu-auth gu-worktree gu-status gu-pr-status gu-pr-review gu-merge gu-actions gu-repo; do

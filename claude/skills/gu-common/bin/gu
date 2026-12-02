@@ -15,6 +15,8 @@ GU_ARGS=("$@")
 GU_CMDLINE="$cmd $*"
 if [ "$cmd" = help ] || [ "$cmd" = -h ] || [ "$cmd" = --help ]; then
   echo "usage: gu <command> [args]   (repo = folder under \$WORK, a path, or omitted for the current repo)"
+  echo "Scope: no repo = the repo you are in; names = those repos; --all-repos = every repo under \$WORK."
+  echo "Verbs also take a flag: 'gu br --switch main' is 'gu br switch main'. Both always work."
   echo "Output is colored on a terminal (GU_COLOR=always|never, or NO_COLOR=1 to turn it off)."
   echo "GU_STATUS=1 also prints git status for the repo(s) to stderr after the command."
   for f in "$GU_HOME"/cmd/*.sh; do sed -n 's/^#: /  /p' "$f"; done

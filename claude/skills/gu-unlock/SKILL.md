@@ -1,18 +1,21 @@
 ---
 name: gu-unlock
 description: Undo /gu-lock on repos under ~/work - restores the previous hooks, write access (keeping files that were already read-only) and group/other access. Use for "/gu-unlock", "unlock rock", "unfreeze this repo", or when git says "gu-lock: ... is locked".
-argument-hint: "<repo>... [--recursive]"
+argument-hint: "[repo ...] [--status] [--recursive]"
 ---
 
 # Unlock repos
 
 Follow `~/.claude/skills/gu-common/CONVENTIONS.md`. `gu` = `bash ~/.claude/skills/gu-common/bin/gu`.
 
-1. Run `gu locks`. With no repo given, ask which LOCKED ones to unlock (multiSelect,
-   with level and reason). If the given repo isn't locked, say so and stop.
+1. Run `gu unlock --status [repo...]` (`--all-repos` for the whole tree). Scope is the shared rule
+   (CONVENTIONS.md): this repo, or the ones named; `/gu-unlock-all` is every repo under `$WORK`.
+   If the user asked more broadly than one repo, show the LOCKED ones with level and reason and ask
+   which to unlock (multiSelect) - a reason like a release freeze is often still current. If the
+   repo in scope isn't locked, say so and stop.
 2. Locked submodules under it: ask `Unlock submodules too` (`--recursive`) · `Only the top repo`.
 3. Run `gu unlock <repo> [--recursive]`. On `(sandbox? ...)`, give the user the printed `! gu unlock ...`.
-4. Verify with `gu locks` and `git -C <repo> status --short`, which should show no mode noise.
+4. Verify with `gu lock --status` and `git -C <repo> status --short`, which should show no mode noise.
    Unlock restores `core.hooksPath`, write access and `go+rX` (the `unlock` alias, 755,
    without making plain files executable).
 

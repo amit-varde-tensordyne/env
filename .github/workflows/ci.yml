@@ -194,6 +194,12 @@ jobs:
       - name: gu br
         run: ./tests/test-gu-br.sh
 
+      # The scope and option convention every /gu-* skill relies on: no repo argument
+      # is the repo you are in, names are those repos, --all-repos is the whole tree,
+      # and every verb has both a --flag and its positional spelling.
+      - name: gu scope and options
+        run: ./tests/test-gu-scope.sh
+
       - name: bootstrap.sh prompts (pseudo-terminal)
         run: ./tests/test-bootstrap.sh
 

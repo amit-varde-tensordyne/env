@@ -6,6 +6,28 @@
 a few lines or a short table. Use raw `git`/`gh` only for the action itself or for
 something `gu` doesn't cover.
 
+**Scope.** Every skill reads its scope the same way, so its name says what it covers:
+
+| Invocation | Repos |
+|---|---|
+| `/gu-<fn>` | the repo containing the working directory |
+| `/gu-<fn> <repo>...` | those repos (a folder name under `$WORK`, or a path) |
+| `/gu-<fn>-all` | every repo under `$WORK`; pass `--all-repos` to the `gu` commands that take it |
+
+Not in a git repo and no repo named: ask which, or offer `--all-repos`; never guess, and never
+fall back to a repo the user didn't name. `-all` exists for `status`, `update`, `lock`, `unlock`,
+`br`, `worktree`, `push`, `pr-status` and `fork-sync`. It does not exist for `merge`,
+`pr-create`, `pr-feedback`, `pr-review`, `actions`, `release`, `issues`, `repo` or `auth`: those
+act on one PR, run, release or checkout, so a tree-wide sweep has nothing to mean. If the user
+asks for one of those across repos, say so and offer to loop it per repo instead.
+
+**Options.** Every option is a `--long-flag`, and so is every verb: `gu br --switch main`,
+`gu fork --pull`, `gu worktree --cleanup`, `gu lock --status`. The positional verbs (`gu br list`)
+still work and always will, so don't "fix" a user who types one. `--all-repos` is the scope flag
+above; plain `--all` is per-command and means something else (every submodule in `ws`, every
+branch kind in `br --list`, resolved threads too in `threads`, Cursor's worktrees too in
+`worktree --reset`). Never invent a short flag; `gu help` is the list.
+
 **Questions.** Use AskUserQuestion: 2-4 options, the recommended one first with
 ` (Recommended)`, and each description saying what happens and why (from the `gu` facts).
 Batch up to 4 independent questions; ask dependent ones afterwards. Don't add "Other".
@@ -35,8 +57,10 @@ submodules as their own repos: push them first, then bump the parent. A repo tha
 **Handoffs.** auth problem -> /gu-auth · commit and push -> /gu-push · open a PR -> /gu-pr-create ·
 CI or PR state -> /gu-pr-status · review comments -> /gu-pr-feedback · merge -> /gu-merge ·
 workflow runs -> /gu-actions · branches -> /gu-br · clone, fork, submodules -> /gu-repo · sync a fork with its
-original -> /gu-fork-sync · worktrees ->
-/gu-worktree · all repos -> /gu-status, /gu-update (/gu-update-all) · freeze -> /gu-lock, /gu-unlock.
+original -> /gu-fork-sync · worktrees -> /gu-worktree · freeze -> /gu-lock, /gu-unlock.
+Across every repo under `$WORK`, the `-all` twin of the same skill: /gu-status-all,
+/gu-update-all, /gu-lock-all, /gu-unlock-all, /gu-br-all, /gu-worktree-all, /gu-push-all,
+/gu-pr-status-all, /gu-fork-sync-all.
 
 **Commits.** The subject is ≤72 characters, imperative, and in the repo's style (`gu ctx` shows
 recent subjects); the body says why. Add the attribution trailer your instructions require.

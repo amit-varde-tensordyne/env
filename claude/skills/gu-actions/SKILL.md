@@ -1,7 +1,7 @@
 ---
 name: gu-actions
 description: Operate GitHub Actions - list workflows and runs, read failing logs, download artifacts, re-run failed jobs, cancel runs, trigger workflow_dispatch with inputs, and write or fix workflow YAML safely. Use for "rerun CI", "trigger the workflow", "cancel that run", "download the build artifact", "why did the workflow fail", or editing .github/workflows.
-argument-hint: "[run-id | workflow]"
+argument-hint: "[run-id | workflow] [repo] [--run ID] [--branch B]"
 ---
 
 # GitHub Actions

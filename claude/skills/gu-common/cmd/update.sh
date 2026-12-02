@@ -1,5 +1,5 @@
 # shellcheck shell=bash  # sourced by bin/gu, so no shebang of its own
-#: update ff|default|stash-pull <repo> [--rebase] - one safe update step (used by gu-update); refuses anything risky
+#: update [--ff|--default|--stash-pull] [repo] [--rebase] - one safe update step (used by gu-update); refuses anything risky; the verbs also work positionally
 # ff          behind and not ahead: pull --ff-only, then sync moved submodules if they are clean.
 #             A dirty tree is included when every local change already matches the incoming
 #             commit. Those copies are cleared (not stashed) so the fast-forward can update
@@ -34,9 +34,14 @@ sync_submodules() { # $1 top: update submodules whose checkout differs from the 
 }
 
 main() {
-  local action="${1:-}" rebase=0 top b def before bad up
-  [ $# -ge 2 ] || die "usage: gu update ff|default|stash-pull <repo> [--rebase]"
-  top=$(resolve_repo "$2"); [ "${3:-}" = --rebase ] && rebase=1
+  gu_subcmd "" "ff default stash-pull" "$@"
+  set -- ${GU_SUBARGS[@]+"${GU_SUBARGS[@]}"}
+  local action="$GU_SUB" rebase=0 repo="" a top b def before bad up
+  for a in "$@"; do
+    case "$a" in --rebase) rebase=1 ;; -*) die "update: unknown option $a" ;; *) repo="$a" ;; esac
+  done
+  [ -n "$action" ] || die "usage: gu update --ff|--default|--stash-pull [repo] [--rebase]"
+  top=$(resolve_repo "$repo")
   [ -n "$(lock_level "$top")" ] && { echo "REFUSED: locked ($(lock_level "$top")) - /gu-unlock first"; exit 2; }
   [ "$(op_in_progress "$top")" != - ] && { echo "REFUSED: $(op_in_progress "$top") in progress"; exit 2; }
   b=$(branch "$top"); before=$(G "$top" rev-parse --short HEAD)
@@ -52,7 +57,7 @@ main() {
       if [ -n "$bad" ]; then
         echo "NEEDS_USER: can't write here (sandbox):"; printf '  %s\n' $bad
         if [ "$action" = ff ]; then echo "run: ! git -C $top pull --ff-only && git -C $top submodule update --recursive"
-        else echo "run: ! gu update stash-pull ${top#$GU_WORK/}"; fi
+        else echo "run: ! gu update --stash-pull ${top#$GU_WORK/}"; fi
         exit 4
       fi
       if [ "$action" = stash-pull ]; then

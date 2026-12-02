@@ -1,5 +1,5 @@
 # shellcheck shell=bash  # sourced by bin/gu, so no shebang of its own
-#: lock <repo>... [--level git|files|full] [--recursive] [--reason TEXT] - lock repos against accidental changes
+#: lock [repo...] [--all-repos] [--status] [--level git|files|full] [--recursive] [--reason TEXT] - lock repos against accidental changes
 # git:   hooks (core.hooksPath -> <gitdir>/gu-lock/hooks) refuse every local ref change except
 #        refs/remotes/* (reference-transaction; --no-verify can't skip it) and any push. Fetch works.
 # files: tracked files + their dirs chmod a-w.   full: both.
@@ -69,21 +69,44 @@ unlock_one() {      # $1 top
   echo "unlocked: $top"
 }
 
+lock_status() {     # [repo...] [--all-repos]: which repos and submodules are locked (also `gu locks`)
+  local r t lv
+  repos_from_args "$@"
+  echo "repo|state|level|since|reason"
+  for r in "${REPOS[@]}"; do
+    for t in "$r" $(init_submodules "$r"); do
+      lv=$(lock_level "$t")
+      if [ -n "$lv" ]; then
+        echo "${t#$GU_WORK/}|LOCKED|$lv|$(lock_field "$t" date)|$(lock_field "$t" reason)"
+      elif [ "$t" = "$r" ]; then
+        echo "${t#$GU_WORK/}|unlocked|-|-|-"
+      fi
+    done
+  done
+}
+
 lock_main() {       # $1 lock|unlock, rest: args
-  local action="$1" level=git recursive=0 reason="" repos=() r t; shift
+  local action="$1" level=git recursive=0 reason="" status=0 scope="" repos=() r t; shift
   while [ $# -gt 0 ]; do
     case "$1" in
       --level) level="$2"; shift ;; --level=*) level="${1#*=}" ;;
       --recursive|-r) recursive=1 ;;
       --reason) reason="$2"; shift ;; --reason=*) reason="${1#*=}" ;;
+      --status) status=1 ;;
+      --all-repos) scope=--all-repos ;;
       -*) die "$action: unknown option $1" ;;
       *) repos+=("$1") ;;
     esac; shift
   done
   case "$level" in git|files|full) ;; *) die "level must be git, files or full" ;; esac
-  [ ${#repos[@]} -gt 0 ] || die "usage: gu $action <repo>..."
-  for r in "${repos[@]}"; do
-    for t in $(lock_targets "$(resolve_repo "$r")" "$recursive"); do
+  if [ "$status" -eq 1 ]; then
+    lock_status ${scope:+"$scope"} ${repos[@]+"${repos[@]}"}
+    return 0
+  fi
+  # No repo means the one you are in; the skill confirms it by name before locking.
+  repos_from_args ${scope:+"$scope"} ${repos[@]+"${repos[@]}"}
+  for r in "${REPOS[@]}"; do
+    for t in $(lock_targets "$r" "$recursive"); do
       if [ "$action" = lock ]; then lock_one "$t" "$level" "$reason"; else unlock_one "$t"; fi
     done
   done

@@ -13,10 +13,32 @@ it shorter to type.
 gu <command> [args]          the command itself
 gu-<command> [args]          one command, e.g. gu-ws, gu-ctx, gu-pr 12
 gu-<skill> [args]            what the /gu-<skill> skill looks at first, e.g. gu-status, gu-merge
+gu-<skill>-all [args]        the same, over every repo under $WORK, e.g. gu-status-all
 wt <subcommand> / wt-*       worktrees (see Worktree flow)
 ```
 
 `gu help` lists every command with its options.
+
+## Scope and options
+
+Every command that can cover more than one repo reads its scope the same way, so a name tells
+you what it covers:
+
+| Form | Repos |
+|---|---|
+| `gu <command>` | the repo containing the working directory |
+| `gu <command> <repo>...` | those repos (a folder name under `$WORK`, or a path) |
+| `gu <command> --all-repos` | every repo under `$WORK` |
+
+The flag is spelled in full because `--all` was already taken, and still means something
+different per command: every submodule in `ws`, every branch kind in `br --list`, resolved
+threads too in `threads`, Cursor's worktrees too in `worktree --reset`.
+
+Every option is a `--long-flag`, and so is every verb: `gu br --switch main`, `gu fork --pull`,
+`gu worktree --cleanup`, `gu lock --status`, `gu prs --mine`. The positional verbs (`gu br list`,
+`wt list`, `gu fork status`) still work and always will, so nothing you have typed before breaks.
+`gu prs` is the one place where a verb could not become its own name: `repo` would collide with
+`--repo owner/name`, so that one is `--here`.
 
 ## Output
 
@@ -31,29 +53,29 @@ wt <subcommand> / wt-*       worktrees (see Worktree flow)
     forces it on, even through a pipe.
   - `GU_STATUS=1` adds `git status` for the repos a command touched. It's off by default.
 - **Repo arguments:** a folder name under `$WORK` (`rock`), a path, or nothing for
-  the repo you're in.
+  the repo you're in. `--all-repos` is every repo under `$WORK` (see Scope and options).
 
 ## Commands
 
 | Command | Alias | What it shows or does |
 |---|---|---|
-| `gu ws [--fetch] [--all] [--plan] [repo...]` | `gu-ws` | One row per repo under `$WORK`: branch, upstream, behind/ahead, default branch, dirty and untracked counts, stash, operation in progress, last commit and notes (`LOCKED`, `no-upstream`, submodule drift). `--plan` adds the bucket `/gu-update` uses |
+| `gu ws [repo...] [--all-repos] [--fetch] [--all] [--plan]` | `gu-ws`, `gu-status-all` | One row per repo: branch, upstream, behind/ahead, default branch, dirty and untracked counts, stash, operation in progress, last commit and notes (`LOCKED`, `no-upstream`, submodule drift). `--plan` adds the bucket `/gu-update` uses |
 | `gu ctx [repo] [--no-fetch] [--no-gh]` | `gu-ctx` | Everything about one repo: identity, branch and sync, worktree name, changed files, unpushed commits, submodules, its PR, branch protection, guides, templates, CI, commit style |
-| `gu prs [mine\|review\|repo]` | `gu-prs` | PR lists: yours (default), waiting for your review, or this repo's open PRs with CI, review and mergeability |
+| `gu prs [--mine\|--review\|--here]` | `gu-prs` | PR lists: yours (default), waiting for your review, or (`--here`) this repo's open PRs with CI, review and mergeability. `--here` rather than `--repo`, which stays the GitHub `owner/name` selector |
 | `gu pr [number\|branch\|url]` | `gu-pr` | One PR: state, CI (failing and pending names), review, mergeability, behind, unresolved threads, allowed merge methods |
 | `gu ci [pr\|--run ID\|--branch B]` | `gu-ci` | Failing CI: the first errors from GitHub Actions logs, links for other CI, and whether the same check is flaky on the default branch |
 | `gu threads [number] [--all]` | `gu-threads` | Unresolved review threads: thread id, comment id, path:line, author, text |
-| `gu br [list\|switch\|create\|delete] [repo] [--repo R]` | `gu-br` | Branches. `list` is the inventory below; `switch <b>` moves HEAD (carrying uncommitted changes, and creating a local tracking branch for a remote-only one); `create <b> [--from REF]` cuts from `origin/<default>` without pushing; `delete <b>... [--remote --yes] [--force]` deletes only what is provably merged and keeps the rest |
+| `gu br [--list\|--switch\|--create\|--delete] [repo] [--repo R]` | `gu-br` | Branches. `list` is the inventory below; `switch <b>` moves HEAD (carrying uncommitted changes, and creating a local tracking branch for a remote-only one); `create <b> [--from REF]` cuts from `origin/<default>` without pushing; `delete <b>... [--remote --yes] [--force]` deletes only what is provably merged and keeps the rest |
 | `gu branches [repo] [--base B] [--all]` | `gu-branches` | The same command as `gu br list`, under its older name: merged, squashed, gone, unpushed and remote-only branches, with ahead/behind, last commit and PR. `--all` adds a `where` column and the branches the kinds skip |
-| `gu lock <repo>... [--level git\|files\|full]` | `gu-lock` | Lock repos against accidental commits, branch switches, pulls and pushes (fetch still works) |
-| `gu unlock <repo>...` | `gu-unlock` | Undo `lock` exactly |
-| `gu locks [repo...]` | `gu-locks` | Which repos and submodules are locked, since when and why |
+| `gu lock [repo...] [--all-repos] [--status] [--level git\|files\|full]` | `gu-lock`, `gu-lock-all` | Lock repos against accidental commits, branch switches, pulls and pushes (fetch still works). `--status` is the `locks` report |
+| `gu unlock [repo...] [--all-repos]` | `gu-unlock`, `gu-unlock-all` | Undo `lock` exactly |
+| `gu locks [repo...] [--all-repos]` | `gu-locks`, `gu-locks-all` | Which repos and submodules are locked, since when and why. The same report as `gu lock --status` |
 | `gu readme [range] [--staged] [repo]` | `gu-readme` | README/docs check for a change: `MISSING` (new names not documented), `STALE` (removed names still mentioned), `BROKEN` links |
 | `gu release [repo]` | `gu-release` | Last tag, what merged since, grouped release notes and the suggested next version |
 | `gu auth` | `gu-auth` | gh and git authentication: accounts, token state, scopes, credential helper, with a diagnosis |
-| `gu worktree <list\|add\|move\|remove\|cleanup\|reset>` | `gu-worktree`, `wt` | Worktrees in `<repo>/.claude/worktrees`. See [Worktree flow](worktree-flow.md) |
-| `gu fork status\|wire\|pull\|land\|send\|forks\|take` | `gu-fork` | A fork and its original: what each lacks, the `upstream` remote, sync and send branches in worktrees, fast-forward landing. See [Forks](fork.md) |
-| `gu update ff\|default\|stash-pull <repo>` | (none) | One safe update step. `gu-update` (a command of its own) runs the whole update; use that instead |
+| `gu worktree [--list\|--add\|--move\|--remove\|--cleanup\|--reset]` | `gu-worktree`, `wt` | Worktrees in `<repo>/.claude/worktrees`. `--list`, `--cleanup` and `--reset` take the scope above (`--all-repos`); `--add`, `--move` and `--remove` name one repo or path. See [Worktree flow](worktree-flow.md) |
+| `gu fork [--status\|--wire\|--pull\|--land\|--send\|--forks\|--take] [repo]` | `gu-fork` | A fork and its original: what each lacks, the `upstream` remote, sync and send branches in worktrees, fast-forward landing. See [Forks](fork.md) |
+| `gu update [--ff\|--default\|--stash-pull] [repo]` | (none) | One safe update step. `gu-update` (a command of its own) runs the whole update; use that instead |
 
 ## Aliases by skill
 
@@ -63,23 +85,28 @@ start from.
 
 | Skill | Shell alias | Runs |
 |---|---|---|
-| `/gu-status` | `gu-status` | `gu ws` |
+| `/gu-status` | `gu-status` | `gu ws` (this repo) |
+| `/gu-status-all` | `gu-status-all` | `gu ws --all-repos` |
 | `/gu-update`, `/gu-update-all` | `gu-update`, `gu-update-all` | the `gu-update` command (not an alias of `gu`) |
-| `/gu-pr-status` | `gu-pr-status` | `gu prs mine` |
-| `/gu-pr-review` | `gu-pr-review` | `gu prs review` |
-| `/gu-merge` | `gu-merge` | `gu prs repo` |
+| `/gu-pr-status` | `gu-pr-status` | `gu prs --here` |
+| `/gu-pr-status-all` | `gu-pr-status-all` | `gu prs --mine` |
+| `/gu-pr-review` | `gu-pr-review` | `gu prs --review` |
+| `/gu-merge` | `gu-merge` | `gu prs --here` |
 | `/gu-actions` | `gu-actions` | `gu ci` |
-| `/gu-br` | `gu-br` | `gu br` (= `gu br list`) |
+| `/gu-br` | `gu-br` | `gu br` (= `gu br --list`) |
 | `/gu-repo` | `gu-repo` | `gu ctx` |
 | `/gu-lock`, `/gu-unlock` | `gu-lock`, `gu-unlock` | `gu lock`, `gu unlock` |
+| `/gu-lock-all`, `/gu-unlock-all` | `gu-lock-all`, `gu-unlock-all` | the same, `--all-repos` |
 | `/gu-release` | `gu-release` | `gu release` |
 | `/gu-auth` | `gu-auth` | `gu auth` |
 | `/gu-worktree` | `gu-worktree` (or `wt`) | `gu worktree` |
-| `/gu-fork-sync` | `gu-fork-sync` | `gu fork status` |
+| `/gu-worktree-all` | `gu-worktree-all` | `gu worktree --list --all-repos --fetch --gh` |
+| `/gu-fork-sync` | `gu-fork-sync` | `gu fork --status` |
 
 `/gu-push`, `/gu-pr-create`, `/gu-pr-feedback` and `/gu-issues` have no alias:
 they mostly run `git` and `gh` actions. Their facts come from `gu-ctx`, `gu-pr`
-and `gu-threads`.
+and `gu-threads`. Neither do `/gu-br-all`, `/gu-push-all` and `/gu-fork-sync-all`:
+each loops a single-repo command and decides per repo, which is the skill's job.
 
 ## Examples
 
@@ -107,6 +134,14 @@ gu-ci 12
 gu-lock pyxis --reason "tapeout freeze"
 ```
 
+```bash
+gu-status-all
+```
+
+```bash
+gu-br --switch main
+```
+
 ## Notes
 
 - Commands that ask GitHub (`prs`, `pr`, `ci`, `threads`, and the PR columns of
@@ -120,5 +155,6 @@ gu-lock pyxis --reason "tapeout freeze"
   under `$WORK`, or a path), like the positional argument every command takes. In `gu pr`,
   `gu prs`, `gu ci` and `gu threads` it is a GitHub `owner/name`, because those pass it
   straight to `gh`, whose own flag is spelled the same. `gu br` refuses an `owner/name` (and
-  `-R`) with that difference spelled out rather than guessing which you meant.
+  `-R`) with that difference spelled out rather than guessing which you meant. This is why
+  `gu prs`' third mode is `--here` and not `--repo`, and why the scope flag is `--all-repos`.
 - Aliases load in interactive shells only. From scripts, call `gu <command>`.

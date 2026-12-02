@@ -94,7 +94,7 @@ git -C "$DEMO" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
 
 echo "1. gu help lists both names"
 gu help
-check "help lists br" "$(has "$OUT" "  br list|switch|create|delete")"
+check "help lists br" "$(has "$OUT" "  br [--list|--switch|--create|--delete]")"
 check "help lists branches" "$(has "$OUT" "  branches [repo]")"
 
 echo "2. gu branches is the same command as gu br list"

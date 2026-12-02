@@ -48,31 +48,89 @@ try_repo() {          # $1 name or path -> toplevel, or fail without dying
   [ -d "$r" ] || return 1
   git -C "$r" rev-parse --show-toplevel 2>/dev/null
 }
-# Repos whose worktree to show after a command. Named repos win. With no repo
-# argument, ws and locks cover every repo under $GU_WORK; anything else uses
-# the current repo when there is one.
-gu_status_targets() { # $1 command, rest: its args. One toplevel per line.
-  local cmd="$1" a nopt=0 found=0 top
+# ---------- scope: the one rule every multi-repo command follows ----------
+# No repo argument = the repo you are in. Names = those repos. --all-repos = every
+# repo under $GU_WORK, which is what the /gu-<fn>-all skills pass. So a skill's name
+# tells you what it covers, with no per-command exception to remember.
+#
+# The scope flag is spelled in full because --all is already taken, with a different
+# meaning per command: every submodule (ws), every branch kind (br list), resolved
+# threads too (threads), Cursor's worktrees too (worktree reset). Those keep theirs.
+GU_SCOPE=current      # set by repos_from_args: current | named | all
+
+gu_scope_flag() {     # $1 arg -> 0 when it is the scope flag
+  case "$1" in --all-repos) return 0 ;; esac
+  return 1
+}
+repos_from_args() {   # [--all-repos] [names/paths] -> REPOS array of toplevels, GU_SCOPE
+  local r t all=0 names=()
+  REPOS=()
+  for r in "$@"; do
+    if gu_scope_flag "$r"; then all=1; else names+=("$r"); fi
+  done
+  if [ "$all" -eq 1 ]; then
+    [ ${#names[@]} -eq 0 ] || die "--all-repos is every repo under $GU_WORK; drop the names (${names[*]})"
+    GU_SCOPE=all
+    while read -r r; do REPOS+=("$r"); done < <(ws_repos)
+    [ ${#REPOS[@]} -gt 0 ] || die "no git repos under $GU_WORK"
+    return 0
+  fi
+  if [ ${#names[@]} -eq 0 ]; then
+    GU_SCOPE=current
+    t=$(git rev-parse --show-toplevel 2>/dev/null) \
+      || die "not in a git repo: name one (a folder under $GU_WORK) or pass --all-repos"
+    REPOS=("$t")
+    return 0
+  fi
+  GU_SCOPE=named
+  for r in "${names[@]}"; do t=$(resolve_repo "$r") || exit 1; REPOS+=("$t"); done
+}
+
+# Verb flags: `gu br --switch main` is `gu br switch main`. One normalizer for every
+# dispatcher, so each verb has both spellings and the positional one never breaks.
+gu_in_list() {        # $1 word, $2 space-separated list
+  local w
+  for w in $2; do [ "$w" = "$1" ] && return 0; done
+  return 1
+}
+gu_subcmd() {         # $1 default verb, $2 "verb ..." whitelist, rest: the args
+                      # -> GU_SUB (the verb) and GU_SUBARGS (the args without it)
+  local def="$1" list="$2" a v hit=""
+  shift 2
+  GU_SUBARGS=()
+  for a in "$@"; do
+    v=""
+    case "$a" in --?*) v=${a#--} ;; esac
+    if [ -n "$v" ] && gu_in_list "$v" "$list"; then
+      [ -n "$hit" ] && die "pick one verb: --$hit or $a, not both"
+      hit=$v
+      continue
+    fi
+    GU_SUBARGS+=("$a")
+  done
+  if [ -z "$hit" ] && [ ${#GU_SUBARGS[@]} -gt 0 ] && gu_in_list "${GU_SUBARGS[0]}" "$list"; then
+    hit=${GU_SUBARGS[0]}
+    GU_SUBARGS=("${GU_SUBARGS[@]:1}")
+  fi
+  GU_SUB="${hit:-$def}"
+}
+
+# Repos whose worktree to show after a command (GU_STATUS=1): the same scope rule the
+# command itself follows, so the two can't disagree.
+gu_status_targets() { # $1 command (unused; kept so callers read the same), rest: its args
+  local a found=0 top
   shift
   for a in "$@"; do
+    if gu_scope_flag "$a"; then ws_repos; return 0; fi
+  done
+  for a in "$@"; do
     case "$a" in -*) continue ;; esac
-    nopt=1
     if top=$(try_repo "$a"); then printf '%s\n' "$top"; found=1; fi
   done
-  if [ "$found" -eq 0 ] && [ "$nopt" -eq 0 ]; then
-    case "$cmd" in ws|locks) ws_repos; return ;; esac
-  fi
   if [ "$found" -eq 0 ]; then
     top=$(git rev-parse --show-toplevel 2>/dev/null) || return 0
     printf '%s\n' "$top"
   fi
-}
-repos_from_args() {   # names/paths -> REPOS array of toplevels; no args = every repo under $GU_WORK
-  local r t; REPOS=()
-  if [ $# -eq 0 ]; then
-    while read -r r; do REPOS+=("$r"); done < <(ws_repos); return 0
-  fi
-  for r in "$@"; do t=$(resolve_repo "$r") || exit 1; REPOS+=("$t"); done
 }
 submodules() {        # $1 top -> "<state>|<abs path>" per submodule, recursive; state: ' ' + - U
   local top="$1" l st
