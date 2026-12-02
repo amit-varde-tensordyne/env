@@ -129,6 +129,7 @@ finish only the rest.
 | Lint | A parse or shellcheck error, each file named | nothing | fix it. `--skip-lint` is honest only on a machine without `shellcheck` |
 | Gate guards | A guard failed | each test cleans up its own temp dir | fix it |
 | CI | No run for this commit, still running, or red | nothing | wait, or fix CI. The run URL is in the message |
+| CI | A run exists but the list has not caught up | nothing | wait a minute and run again. `gh run list` is served from an index that lags a just-finished run by a minute or two, so the gate asks the commit's check suites before it will say CI has not run. `--skip-ci` is the wrong answer here: the tests did run |
 | README | Never fails | nothing | answer `n` and fix the docs, or `y` to carry on |
 | Version | A malformed `--version`, or one that is not newer than the last release | nothing | pass a different `--version` |
 | Notes | Empty notes, or you declined them | the notes file | edit it, re-run with `--notes-file <path>` |
