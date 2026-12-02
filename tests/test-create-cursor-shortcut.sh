@@ -42,7 +42,7 @@ check() {
 }
 
 WS="$T/ws/my project"
-mkdir -p "$WS" "$T/desk" "$T/work/env" "$T/work/rock" "$T/work/.hidden"
+mkdir -p "$WS" "$T/desk" "$T/work/env" "$T/work/my-repo-1" "$T/work/.hidden"
 
 echo "1. --dir writes an app whose launcher is cursor-ide --yes on that directory"
 out="$("$IDE" --desktop "$T/desk" --dir "$WS" 2>&1)"; rc=$?
@@ -64,14 +64,14 @@ check "launcher still targets the workspace" "$([ "$(launcher_word "$launch" 3)"
 echo "3. --name, and --name with two directories is refused"
 "$IDE" --desktop "$T/desk" --dir "$T/work/env" --name "Env IDE" >/dev/null 2>&1; rc=$?
 check "named app written" "$([ "$rc" -eq 0 ] && [ -x "$T/desk/Env IDE.app/Contents/MacOS/launch" ] && echo 0 || echo 1)"
-"$IDE" --desktop "$T/desk" --dir "$T/work/env" --dir "$T/work/rock" --name "Nope" >/dev/null 2>&1; rc=$?
+"$IDE" --desktop "$T/desk" --dir "$T/work/env" --dir "$T/work/my-repo-1" --name "Nope" >/dev/null 2>&1; rc=$?
 check "--name with two dirs exits 2" "$([ "$rc" -eq 2 ] && echo 0 || echo 1)" "(rc=$rc)"
 
 echo "4. -y creates one app per directory under --work, skipping hidden ones"
 mkdir -p "$T/desk2"
 out="$("$IDE" -y --work "$T/work" --desktop "$T/desk2" 2>&1)"; rc=$?
 check "exit 0" "$([ "$rc" -eq 0 ] && echo 0 || echo 1)" "(rc=$rc)"
-check "env.app and rock.app" "$([ -d "$T/desk2/env.app" ] && [ -d "$T/desk2/rock.app" ] && echo 0 || echo 1)"
+check "env.app and my-repo-1.app" "$([ -d "$T/desk2/env.app" ] && [ -d "$T/desk2/my-repo-1.app" ] && echo 0 || echo 1)"
 check "hidden directory skipped" "$([ ! -e "$T/desk2/.hidden.app" ] && echo 0 || echo 1)"
 
 echo "5. The agent app is named <dir>-agent and launches cursor-ide --agent"

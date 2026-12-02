@@ -29,19 +29,19 @@ on one PR, run, release or checkout, where a tree-wide sweep has nothing to mean
 
 | Group | Skill | Use it to | Example |
 |---|---|---|---|
-| **Repo health across `$WORK`**<br>See where your repos stand and bring them up to date without losing local work. Lock a repo when it must not change, for example during a release or tapeout. | `/gu-status` | Show branch, behind/ahead, uncommitted work and submodule state, and what needs attention | `/gu-status`<br>`/gu-status rock pyxis` |
+| **Repo health across `$WORK`**<br>See where your repos stand and bring them up to date without losing local work. Lock a repo when it must not change, for example during a release or tapeout. | `/gu-status` | Show branch, behind/ahead, uncommitted work and submodule state, and what needs attention | `/gu-status`<br>`/gu-status my-repo-1 my-repo-2` |
 | | `/gu-status-all` | The same table for every repo under `$WORK` | `/gu-status-all`<br>`/gu-status-all --no-fetch` |
-| | `/gu-update` | Fetch and fast-forward this repo (or the ones named), and walk through dirty, diverged or conflicting ones interactively | `/gu-update`<br>`/gu-update rock --dry-run` |
+| | `/gu-update` | Fetch and fast-forward this repo (or the ones named), and walk through dirty, diverged or conflicting ones interactively | `/gu-update`<br>`/gu-update my-repo-1 --dry-run` |
 | | `/gu-update-all` | The same, for every repo under `$WORK` | `/gu-update-all`<br>`/gu-update-all --dry-run` |
-| | `/gu-lock` | Lock a repo locally: block commits, branch changes, pulls and pushes, optionally make files read-only, and drop group/other access | `/gu-lock pyxis --reason "tapeout freeze"`<br>`/gu-lock --status` |
+| | `/gu-lock` | Lock a repo locally: block commits, branch changes, pulls and pushes, optionally make files read-only, and drop group/other access | `/gu-lock my-repo-2 --reason "tapeout freeze"`<br>`/gu-lock --status` |
 | | `/gu-lock-all` | Freeze every repo under `$WORK` at once (it names them all before doing it) | `/gu-lock-all --reason "tapeout freeze"` |
-| | `/gu-unlock` | Undo `/gu-lock` exactly (hooks, write access, group/other access) | `/gu-unlock pyxis` |
+| | `/gu-unlock` | Undo `/gu-lock` exactly (hooks, write access, group/other access) | `/gu-unlock my-repo-2` |
 | | `/gu-unlock-all` | Undo it everywhere, asking which locks are still wanted | `/gu-unlock-all` |
-| **Branches and worktrees**<br>Work on several changes at once without touching your main checkout, and keep branches tidy. Worktrees live in `<repo>/.claude/worktrees`, next to Claude's own ([Worktree flow](worktree-flow.md)). | `/gu-worktree` | Add, list, rename and clean up worktrees, including removing ones whose PR was merged | `/gu-worktree --add rock login-fix`<br>`/gu-worktree --cleanup` |
+| **Branches and worktrees**<br>Work on several changes at once without touching your main checkout, and keep branches tidy. Worktrees live in `<repo>/.claude/worktrees`, next to Claude's own ([Worktree flow](worktree-flow.md)). | `/gu-worktree` | Add, list, rename and clean up worktrees, including removing ones whose PR was merged | `/gu-worktree --add my-repo-1 login-fix`<br>`/gu-worktree --cleanup` |
 | | `/gu-worktree-all` | List, clean up or gather worktrees across every repo under `$WORK` | `/gu-worktree-all`<br>`/gu-worktree-all --cleanup` |
 | | `/gu-br` | List branches by what can safely go, switch to one, create one, and delete merged, squash-merged or gone branches locally and on the remote | `/gu-br`<br>`/gu-br --switch main`<br>"clean up merged branches in env" |
 | | `/gu-br-all` | One branch inventory across every repo, and deleting the merged ones repo by repo | `/gu-br-all`<br>`/gu-br-all --delete` |
-| | `/gu-repo` | Clone, fork, repo info, read a file on another branch, update submodules | `/gu-repo owner/repo`<br>"update the submodules in rock" |
+| | `/gu-repo` | Clone, fork, repo info, read a file on another branch, update submodules | `/gu-repo owner/repo`<br>"update the submodules in my-repo-1" |
 | | `/gu-fork-sync` | Pull the original's changes into your fork, send your commits back to the original, or (as the owner) take commits from forks, always through PRs ([Forks](fork.md)) | `/gu-fork-sync`<br>`/gu-fork-sync --send env` |
 | | `/gu-fork-sync-all` | Which of your forks are behind, ahead, or have an open sync PR | `/gu-fork-sync-all` |
 | **Changes and pull requests**<br>Take a change from your working tree to `main`: commit and push it, open a PR, follow its CI and reviews, answer feedback, and merge. Every step that publishes something asks first. | `/gu-push` | Commit and push to the right branch (checks the README and docs when pushing to `main`) | `/gu-push`<br>`/gu-push --branch fix/login-timeout` |

@@ -255,6 +255,11 @@ Swap `shellcheck ...` for `bash -n "${rec#* }"` to run the other gate.
   throwaway repo and a local bare origin: that `gu branches` still prints exactly
   what `gu br list` does, and that every refusal (locked, mid-rebase, a branch a
   worktree holds, unmerged, protected, an open PR) changes nothing
+- `tests/test-gu-submodule-sync.sh` — submodule depth of `gu update --ff` against
+  three repos deep (top → sub → nested) with `file://` origins: depth `0` (the
+  default) touches none, `1` the repo's own, `-1` every level, each spelling of
+  the flag carries the number, a bad depth is refused, and a dirty submodule is
+  left untouched at any depth
 - `tests/test-claude-skill-links.sh` — `setup-env.sh`'s claude step links every
   skill and the `gu-common` helper kit into `~/.claude/skills`, moves a replaced
   folder to `~/.claude/skills-backup/` with its contents, and `env-doctor`

@@ -15,7 +15,7 @@ in, `/gu-<fn> <repo>...` the ones you name, `/gu-<fn>-all` every repo under `$WO
 nothing anyone has typed before breaks. `lib.sh` owns both halves of this - `repos_from_args` for the
 scope and `gu_subcmd` for the verbs - so no command parses them for itself.
 
-`gu` is also on your `PATH` (`env/bin/gu`), so you can run what the sandbox blocks: `! gu lock rock`.
+`gu` is also on your `PATH` (`env/bin/gu`), so you can run what the sandbox blocks: `! gu lock my-repo-1`.
 In a shell, `gu-<command>` (`gu-ws`, `gu-pr 12`, ...) and `gu-<skill>` (`gu-status`, `gu-merge`, ...) are aliases
 for it: see `docs/gu.md` in the env repo.
 On a terminal, `gu` aligns its `|` tables and colors states (`pretty.awk`); piped or captured, as skills

@@ -13,7 +13,7 @@ because cloning, forking and bumping submodules each name one repo.
 
 ## Clone
 Ask: location `~/work/<name>` · current dir; depth `Full with submodules` · `--depth 1` · `No submodules`.
-Run `gh repo clone owner/name [dir] -- --recursive`. Relative submodule URLs (`../rock`) resolve
+Run `gh repo clone owner/name [dir] -- --recursive`. Relative submodule URLs (`../my-repo-1`) resolve
 against the parent's org, so clone from the org, not a personal fork.
 
 ## Info

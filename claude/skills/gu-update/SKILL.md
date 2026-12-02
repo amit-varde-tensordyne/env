@@ -1,7 +1,7 @@
 ---
 name: gu-update
-description: Safely update git repos under ~/work - the current repo, named repos, or all of them (--all, or /gu-update-all) - fetches, fast-forwards repos that are behind and not ahead (including a worktree whose local files already match the incoming commit) in one confirmed batch, then walks through real local edits, diverged, detached, gone-upstream or conflicting repos one at a time. Never forces, resets, discards real local edits, or pushes. Use for "/gu-update", "update this repo", "pull rock", "update all my repos", "pull everything", "sync all repos".
-argument-hint: "[repo ...] [--dry-run]"
+description: Safely update git repos under ~/work - the current repo, named repos, or all of them (--all, or /gu-update-all) - fetches, fast-forwards repos that are behind and not ahead (including a worktree whose local files already match the incoming commit) in one confirmed batch, then walks through real local edits, diverged, detached, gone-upstream or conflicting repos one at a time. Never forces, resets, discards real local edits, or pushes. Use for "/gu-update", "update this repo", "pull a repo", "update all my repos", "pull everything", "sync all repos".
+argument-hint: "[repo ...] [--recursive <depth>] [--dry-run]"
 ---
 
 # Update repos
@@ -12,6 +12,13 @@ This skill pulls and never pushes. Don't run builds or `setup.sh`.
 **Which repos:** the shared scope rule (CONVENTIONS.md) - this repo, the ones named, or every repo
 under `$WORK` via /gu-update-all, which adds `--all-repos` to the `gu ws` call. `--all` is still
 accepted as its old spelling. The same logic without the walk-through is the `gu-update` command.
+
+**Submodule depth:** `--recursive <depth>` (or `-r <depth>`, `--depth=<depth>`) says how many
+levels of submodules to update: `0` none, `1` each repo's own, `2` those plus theirs, `-1` every
+level. The default is `0`, so a plain update is the superproject only. Pass the depth through to
+every `gu update` call. A bare `--recursive` with no number is an error - ask, don't guess.
+Submodules left over (below the depth, dirty, unpushed, conflicted, uninitialized) are never
+touched and are always named.
 
 ## 1. Plan (read-only)
 `gu ws --fetch --plan [repo...] | column -t -s'|'` (allowed_domains: github.com). The last column is the bucket:
@@ -28,14 +35,25 @@ accepted as its old spelling. The same logic without the walk-through is the `gu
 Show the buckets in a few lines. Ask once: `Run the FF and DEFAULT updates now` ·
 `Let me pick` (multiSelect) · `Dry run - stop` (always stop here for `--dry-run`).
 
+In the same AskUserQuestion call, when the `subs:` note shows `drift` is not 0 for a repo in scope
+and the user did not pass a depth, add a second question - `Submodule depth`:
+`Every level (-1) (Recommended)` · `Each repo's own only (1)` · `Leave them (0)`. Say how many have
+drifted, from that `drift` count. Pass the answer to every `gu update` call in steps 2 and 3.
+With no drift anywhere, don't ask: the default `0` is already right.
+
 ## 2. Batch
-Run `gu update ...` per repo and read its result line:
+Run `gu update ...` per repo (with the depth flag from step 1) and read its result line:
 - `updated:` done (plus any `submodules updated:` line).
 - `REFUSED:` the repo moves to DECIDE.
 - `NEEDS_USER:` the sandbox can't write some incoming files (often `.claude/`). Nothing
   was changed; give the user the printed `!` command.
 - `CONFLICT:` go to step 4.
 - `SUBMODULE_NEEDS_DECISION:` ask: `Leave it` · `Stash in the submodule, then update` · `Show the difference`.
+- `submodules skipped:` / `submodules uninitialized:` nothing was changed there. Name them in
+  step 5; offer a deeper `--recursive <depth>` (or `/gu-repo --submodules` for the uninitialized
+  ones) rather than rerunning on your own.
+- `SUBMODULE_FAILED:` the superproject did update, that submodule did not. Say which, show
+  `git -C <submodule> status`, and ask before retrying; never force it.
 
 ## 3. Per-repo decisions (one repo at a time; state the facts in each question)
 - **Dirty and behind:** check overlap with `comm -12 <(git -C R diff --name-only | sort) <(git -C R diff --name-only HEAD @{u} | sort)`.
@@ -57,4 +75,5 @@ regenerate them instead of merging by hand). Options: `Apply proposed` · `Keep 
 
 ## 5. Report
 Re-run `gu ws --plan` with the same scope. Show a before/after table, then any stashes left, skipped repos and why, unpushed commits (/gu-push),
-and the undo SHAs for rebased or merged repos.
+and the undo SHAs for rebased or merged repos. Name every submodule left behind with the reason
+(below the depth, dirty, unpushed, uninitialized, failed) and the one depth or skill that moves it.
