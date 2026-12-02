@@ -77,6 +77,22 @@ check "scripts/shell-files.sh exits 0" "$rc"
 check "it writes nothing to stderr" \
     "$([ ! -s "$T/err" ] && echo 0 || echo 1)" "($(tr '\n' ' ' < "$T/err"))"
 
+# The same, with the locale PINNED to UTF-8. The check above inherits whatever
+# locale the developer happens to have, and under LC_CTYPE=C every byte is
+# legal, so it passed on a Mac while CI's macOS runner failed: BSD sed rejects
+# an invalid multibyte sequence from a tracked binary file with "RE error:
+# illegal byte sequence". GNU sed does not, so Ubuntu was quiet too. Pin it, and
+# the gap cannot reopen on whichever machine runs the tests.
+for loc in en_US.UTF-8 C; do
+    LC_ALL="$loc" "$SCRIPT" > "$T/plain.$loc" 2> "$T/err.$loc"
+    check "LC_ALL=$loc: exits 0" "$?" "($(tr '\n' ' ' < "$T/err.$loc"))"
+    check "LC_ALL=$loc: writes nothing to stderr" \
+        "$([ ! -s "$T/err.$loc" ] && echo 0 || echo 1)" "($(tr '\n' ' ' < "$T/err.$loc"))"
+    check "LC_ALL=$loc: names the same files as the default locale" \
+        "$(cmp -s "$T/plain" "$T/plain.$loc" && echo 0 || echo 1)"
+done
+unset loc
+
 # The precondition for the check above. The detector reads every tracked file,
 # so a binary one in the tree is what makes it read NULs at all; without one,
 # "writes nothing to stderr" would pass whatever the detector did with them.
