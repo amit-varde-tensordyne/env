@@ -1,0 +1,57 @@
+# -----------------------------------------------------------------------------
+# File: env/release.yaml
+# Description: Release and pin settings for this repo.
+# -----------------------------------------------------------------------------
+# Read by create_release.sh and bin/pin-env-repo.sh through
+# lib/release-conf.bash. It is PARSED, not sourced, so it cannot run commands.
+#
+# Accepted subset, and nothing else:
+#   * "key: value" at the left margin         -> key
+#   * "key:" at the left margin, then         -> section
+#     "  key: value" indented by two spaces   -> section.key
+#   * blank lines, and "#" comment lines
+#   * a value may be bare, 'single-quoted' or "double-quoted"
+#   * on a bare value, whitespace followed by "#" starts a trailing comment
+#
+# No lists, no anchors, no flow collections ({} []), no multi-line scalars,
+# no tabs, no third level of nesting, no duplicate keys, and no empty values:
+# `key:` opens a section and `key: ""` is refused, because once the quotes come
+# off the two are the same line and a release must not depend on telling them
+# apart. A key with nothing to say is removed, not blanked. A line outside the
+# subset is an ERROR that stops the script, never a line that is skipped: a
+# release that read a mistyped key as "off" is the failure this file exists to
+# prevent. `./create_release.sh --list-config` prints what was parsed.
+#
+# The repo slug and the release branch are deliberately NOT here. They are
+# ENV_REPO and ENV_BRANCH in env.conf, which is this repo's one source of truth
+# for both; a second copy of the slug is a second thing to disagree with the
+# submodule pin that bin/pin-env-repo.sh exists to audit.
+# -----------------------------------------------------------------------------
+
+# Tag written for a release, as <tag_prefix><version>. A fork tagging
+# "release-1.2.0" sets tag_prefix to "release-".
+tag_prefix: v
+
+# Version used when the repo has no tags yet, so the first release is a
+# deliberate choice rather than whatever the bump rules happen to produce.
+first_version: 0.1.0
+
+release:
+  # The GitHub Actions workflow whose conclusion gates the tag, as its `name:`
+  # in .github/workflows/. The tag is refused unless this workflow has a
+  # completed, successful run for the exact commit being tagged.
+  workflow: ci
+
+  # Create the GitHub release as a draft, and/or marked as a prerelease.
+  draft: false
+  prerelease: false
+
+  # Where the release notes come from. "pr" lists the pull requests merged
+  # since the last tag; "commits" uses commit subjects, which is also the
+  # automatic fallback when gh cannot be reached.
+  notes_from: pr
+
+pin:
+  # Default submodule path when another repo pins this one. Overridden per
+  # call with `pin-env-repo.sh --path NAME`.
+  path: env

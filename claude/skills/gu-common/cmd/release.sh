@@ -19,9 +19,11 @@ main() {
   local prs; prs=$(ghq pr list --state merged --base "$target" --limit 200 ${since:+--search "$since"} \
       --json number,title,labels --jq '.[] | "\(.number)|\(.title)|\([.labels[].name]|join(","))"' 2>/dev/null)
   [ -n "$prs" ] || prs=$(printf '%s\n' "$subjects" | sed 's/^/-|/; s/$/|/')   # no gh: fall back to commit subjects
+  # >>> release-bump, copied in create_release.sh (tests/test-release-notes-drift.sh) >>>
   local bump=patch
   printf '%s\n' "$prs" | grep -qiE '\|[a-z]+(\([^)]*\))?!:|BREAKING|\|.*breaking' && bump=major
   [ "$bump" = patch ] && printf '%s\n' "$prs" | grep -qiE '^[^|]*\|(feat|add|new)|\|.*(feature|enhancement)' && bump=minor
+  # <<< release-bump <<<
   local v="${last#v}" M m p
   M=$(echo "$v" | cut -d. -f1); m=$(echo "$v" | cut -d. -f2); p=$(echo "$v" | cut -d. -f3 | sed 's/[^0-9].*//')
   [ -z "$last" ] && { M=0; m=0; p=0; bump=minor; }     # first release -> v0.1.0
@@ -30,10 +32,12 @@ main() {
        kv suggested "v$M.$m.$p ($bump)" ;;
   esac
   echo "--- notes draft"
+  # >>> release-notes, copied in create_release.sh (tests/test-release-notes-drift.sh) >>>
   printf '%s\n' "$prs" | awk -F'|' '
     { t=$2; n=($1=="-")?"":" (#"$1")"; s=tolower($2); lb=tolower($3)
       if (lb ~ /breaking/ || s ~ /^[a-z]+(\([^)]*\))?!:|breaking/) b=b"- "t n"\n";
       else if (lb ~ /feature|enhancement/ || s ~ /^(feat|add|new|introduce)/) f=f"- "t n"\n";
       else if (lb ~ /bug/ || s ~ /^(fix|revert)/) x=x"- "t n"\n"; else o=o"- "t n"\n" }
     END { if(b)printf "## Breaking\n%s",b; if(f)printf "## Features\n%s",f; if(x)printf "## Fixes\n%s",x; if(o)printf "## Other\n%s",o }'
+  # <<< release-notes <<<
 }

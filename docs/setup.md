@@ -270,6 +270,25 @@ Swap `shellcheck ...` for `bash -n "${rec#* }"` to run the other gate.
 - `tests/test-doctor-repo-kind.sh` — `env-doctor` reports a clone, a submodule
   (whose `.git` is a file) and a plain copy correctly, and does not take a copy
   inside another repo for a clone
+- `tests/test-release-conf.sh` — `lib/release-conf.bash` reads the
+  `release.yaml` subset exactly, and every line outside it (a tab indent, a
+  list, a duplicate key, an anchor, an empty value) is **refused** rather than
+  skipped. This repo ships no yaml parser, so the subset is the contract
+- `tests/test-create-release.sh` — `create_release.sh` against a local bare
+  origin and a fake `gh`: every gate refuses what it should and changes
+  nothing, the version and the grouped notes come out of what merged, the CI
+  gate binds the exact commit (green for a *different* commit is refused), `-y`
+  stops before the push without `--allow-push`, and a re-run after a
+  half-finished release creates only the missing piece
+- `tests/test-release-notes-drift.sh` — the bump and notes-grouping blocks
+  `create_release.sh` copies from `gu release` have not drifted, so the two
+  cannot suggest different versions for one set of pull requests. Same guard
+  `check-helper-drift.sh` gives `bootstrap.sh`, for the same reason
+- `tests/test-pin-env-repo.sh` — `bin/pin-env-repo.sh` add/status/list/move and
+  the `verify` audit, against a bare origin with two annotated releases and one
+  lightweight tag: a pin moved off a release, a forged gitlink and a
+  lightweight tag all FAIL, `verify` still works with the submodule
+  uninitialized, and `move` refuses to strand a dirty or unpushed submodule
 - `tests/test-bootstrap.sh` — `bootstrap.sh`'s prompts through a pseudo-terminal
   against a local bare repo and a fake `gh` (needs `expect`)
 - `tests/test-create-cursor-shortcut.sh` — macOS only
@@ -489,3 +508,10 @@ create-work-shortcuts --prune      # drop shortcuts whose directory is gone
 - Shortcuts open in your default app for `.code-workspace` files. Opening them
   from the Dock or Finder does not go through `cursor-ide`; see
   [Cursor](cursor.md) for what that means for IDE mode.
+
+## Releasing
+
+Cutting a release of this repo, and pinning one from another repo, are in
+[Releases](release.md). A release changes no tracked file: git tags are the
+only version source of truth here, so nothing on this page needs to move when
+one is cut.
