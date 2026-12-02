@@ -87,7 +87,13 @@ build_set() {
   local s="$1" chain="$2" o w r
   o="$T/origin/$s"; w="$T/build/$s"
   mkdir -p "$o" "$w"
-  for r in nested sub top; do git init -q --bare "$o/$r.git"; done
+  # -b main matters: these bare origins only ever receive a `main` branch, and a
+  # bare repo's HEAD is set from init.defaultBranch at creation. Left to the
+  # developer's config that is `main` on this author's machine but `master` on a
+  # stock runner, where HEAD then dangles and `git submodule add` / `clone
+  # --recursive` fail with "You are on a branch yet to be born". Same spelling as
+  # tests/test-gu-br.sh.
+  for r in nested sub top; do git init -q --bare -b main "$o/$r.git"; done
 
   git clone -q "file://$o/nested.git" "$w/nested"
   git -C "$w/nested" checkout -q -b main
