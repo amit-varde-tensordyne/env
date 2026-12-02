@@ -23,6 +23,14 @@
 #   flat   top c1->sub s1->nested n1, then c2 touching only README: the parent
 #          never moves, so nested drift can only come from a local checkout.
 #
+# The fixtures depend on nobody's git config: they set protocol.file.allow in
+# the environment (file:// submodules, git 2.38+) and point each bare origin's
+# HEAD at refs/heads/main themselves, because `git init` would otherwise take
+# that from init.defaultBranch -- "main" on a Mac, where Apple's git sets it
+# in its system config, and git's built-in "master" on a runner that has no
+# system config. If a fixture does fail to build, its own stderr is the detail
+# on the first failing check; nothing is thrown away.
+#
 # Usage: tests/test-gu-submodule-sync.sh
 # Exit:  0 all checks passed, 1 a check failed
 # -----------------------------------------------------------------------------
@@ -87,7 +95,18 @@ build_set() {
   local s="$1" chain="$2" o w r
   o="$T/origin/$s"; w="$T/build/$s"
   mkdir -p "$o" "$w"
-  for r in nested sub top; do git init -q --bare "$o/$r.git"; done
+  for r in nested sub top; do
+    git init -q --bare "$o/$r.git"
+    # The bare origin's HEAD is what `git submodule add` checks out, and
+    # `git init` points it at init.defaultBranch. Apple's git sets that to
+    # "main" in its own system gitconfig, while a machine with no system
+    # setting gets git's built-in "master" -- a branch this fixture never
+    # creates, since it pushes main. So these fixtures built on a Mac and
+    # failed on CI's Ubuntu leg with "You are on a branch yet to be born",
+    # which `git submodule add` reports as "unable to checkout submodule".
+    # Name the branch here, so the fixture depends on nobody's config.
+    git -C "$o/$r.git" symbolic-ref HEAD refs/heads/main
+  done
 
   git clone -q "file://$o/nested.git" "$w/nested"
   git -C "$w/nested" checkout -q -b main
@@ -144,9 +163,16 @@ fresh() {
   local s="$1" at="$2" d
   d="$WORK/$3"
   rm -rf "$d"
-  git clone -q --recursive "file://$T/origin/$s/top.git" "$d" >/dev/null 2>&1
-  git -C "$d" reset -q --hard "$at"
-  git -C "$d" submodule update -q --init --recursive
+  # The clone's stderr is KEPT, not discarded. A fixture that cannot build is
+  # the one failure mode where every check below says nothing useful -- the
+  # probe reported "the three-deep clone has its submodules: FAIL" and a guess
+  # about git versions for as long as it was broken, while the real message,
+  # "unable to checkout submodule", was being thrown away right here. The
+  # probe check prints whatever lands in this file.
+  : > "$T/fixture.err"
+  git clone -q --recursive "file://$T/origin/$s/top.git" "$d" >/dev/null 2>>"$T/fixture.err"
+  git -C "$d" reset -q --hard "$at" 2>>"$T/fixture.err"
+  git -C "$d" submodule update -q --init --recursive 2>>"$T/fixture.err"
   printf '%s' "$d"
 }
 
@@ -157,9 +183,13 @@ build_set flat 0
 FLAT_C1=$C1 FLAT_S1=$S1 FLAT_N1=$N1 FLAT_N2=$N2
 
 C=$(fresh chain "$CHAIN_C1" probe)
+# The detail is the fixture's own stderr plus the git version, so a fixture
+# that stops building says WHY on the first line of the output rather than
+# leaving the next person to guess. protocol.file.allow (git 2.38+) and the
+# bare origins' HEAD are both set above; either going wrong lands here.
 check "the three-deep clone has its submodules" \
   "$([ -e "$C/sub/.git" ] && [ -e "$C/sub/nested/.git" ] && echo 0 || echo 1)" \
-  "file:// submodules need git 2.31+ for GIT_CONFIG_COUNT and protocol.file.allow"
+  "(git $(git --version | awk '{print $3}'): $(tr '\n' ' ' < "$T/fixture.err"))"
 check "it starts one commit behind" "$(is "$(git -C "$C" rev-list --count 'HEAD..@{u}')" 1)"
 if [ "$fail" -ne 0 ]; then
   echo; echo "passed: $pass   failed: $fail"; exit 1

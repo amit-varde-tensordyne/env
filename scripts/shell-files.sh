@@ -94,9 +94,9 @@ dialect_of() { # path -> prints bash|sh|<directive dialect>
     # substitution: ignored null byte in input" on stderr once per NUL, while
     # the bash 3.2 macOS ships drops them silently -- so a version of this that
     # read the file directly was quiet on a Mac and noisy on CI's Ubuntu runner.
-    # LC_ALL=C keeps GNU tools from choking on invalid multibyte sequences in
-    # binary input. What survives cannot match a shebang or a directive, so a
-    # binary file falls out as "not a shell file" on its own.
+    # LC_ALL=C keeps both GNU and BSD tools from choking on invalid multibyte
+    # sequences in binary input. What survives cannot match a shebang or a
+    # directive, so a binary file falls out as "not a shell file" on its own.
     # One read, ten lines: enough for any marker, and bounded on a binary file.
     head10="$(LC_ALL=C head -n 10 "$f" 2>/dev/null | LC_ALL=C tr -d '\000' || true)"
     first="$(printf '%s\n' "$head10" | head -n 1)"
@@ -105,9 +105,17 @@ dialect_of() { # path -> prints bash|sh|<directive dialect>
         '#!'*/sh|'#!'*env' 'sh) printf 'sh';   return 0 ;;
     esac
     # `# shellcheck shell=X`, anywhere in those first 10 lines. First one wins.
+    # LC_ALL=C here too, and for the same reason as the read above: stripping
+    # the NULs does not make a .jpg valid UTF-8. BSD sed refuses to run a
+    # bracket expression over invalid multibyte input -- "RE error: illegal
+    # byte sequence" on stderr, once per binary file -- rather than simply not
+    # matching, while GNU sed is quiet. That difference is why a version of
+    # this without these two LC_ALL=C was clean on CI's Ubuntu runner and
+    # noisy on its macOS one, and tests/test-shell-files.sh asserts this
+    # script writes nothing to stderr.
     directive="$(printf '%s\n' "$head10" \
-        | sed -n '/^[[:space:]]*#[[:space:]]*shellcheck[[:space:]].*shell=/p' \
-        | sed -n '1s/.*shell=\([A-Za-z0-9]*\).*/\1/p')"
+        | LC_ALL=C sed -n '/^[[:space:]]*#[[:space:]]*shellcheck[[:space:]].*shell=/p' \
+        | LC_ALL=C sed -n '1s/.*shell=\([A-Za-z0-9]*\).*/\1/p')"
     if [ -n "$directive" ]; then printf '%s' "$directive"; return 0; fi
     # A safety net only: every .sh and .bash file in the tree today carries a
     # shebang or a directive. bash, because this repo is bash throughout -- a
