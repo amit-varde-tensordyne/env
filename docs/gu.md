@@ -38,7 +38,9 @@ Every option is a `--long-flag`, and so is every verb: `gu br --switch main`, `g
 `gu worktree --cleanup`, `gu lock --status`, `gu prs --mine`. The positional verbs (`gu br list`,
 `wt list`, `gu fork status`) still work and always will, so nothing you have typed before breaks.
 `gu prs` is the one place where a verb could not become its own name: `repo` would collide with
-`--repo owner/name`, so that one is `--here`.
+`--repo owner/name`, so that one is `--here`. There is one short alias in the whole kit, `-r` for
+`gu update --recursive <depth>` (how many levels of submodules to update); `--recursive` is the
+spelling used everywhere else.
 
 ## Output
 
@@ -75,7 +77,7 @@ Every option is a `--long-flag`, and so is every verb: `gu br --switch main`, `g
 | `gu auth` | `gu-auth` | gh and git authentication: accounts, token state, scopes, credential helper, with a diagnosis |
 | `gu worktree [--list\|--add\|--move\|--remove\|--cleanup\|--reset]` | `gu-worktree`, `wt` | Worktrees in `<repo>/.claude/worktrees`. `--list`, `--cleanup` and `--reset` take the scope above (`--all-repos`); `--add`, `--move` and `--remove` name one repo or path. See [Worktree flow](worktree-flow.md) |
 | `gu fork [--status\|--wire\|--pull\|--land\|--send\|--forks\|--take] [repo]` | `gu-fork` | A fork and its original: what each lacks, the `upstream` remote, sync and send branches in worktrees, fast-forward landing. See [Forks](fork.md) |
-| `gu update [--ff\|--default\|--stash-pull] [repo]` | (none) | One safe update step. `gu-update` (a command of its own) runs the whole update; use that instead |
+| `gu update [--ff\|--default\|--stash-pull] [repo] [--recursive\|-r <depth>]` | (none) | One safe update step. After a fast-forward it updates `<depth>` levels of submodules: `0` none (the default), `1` the repo's own, `2` those plus theirs, `-1` every level (also `--depth=<n>`). Anything left over - below the depth, dirty, unpushed, conflicted, uninitialized - is never touched and always named. `gu-update` (a command of its own) runs the whole update; use that instead |
 
 ## Aliases by skill
 
