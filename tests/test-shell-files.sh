@@ -31,13 +31,6 @@
 # precondition check below fails if the tree stops carrying a binary file at
 # all, so this cannot quietly become a test of nothing.
 #
-# The same note applies to the locale, and for the same reason in the other
-# direction. BSD sed errors on invalid multibyte input where GNU sed is quiet,
-# so a detector missing an LC_ALL=C was clean on Ubuntu and on any Mac whose
-# shell runs in the C locale, and noisy only on CI's macOS leg. Check 1 is
-# therefore made twice: once in whatever locale the developer is in, and once
-# in a UTF-8 locale taken from `locale -a`.
-#
 # It reads the repo and nothing else: no network, no HOME, no writes outside
 # its own temp directory, so an interrupted run leaves nothing behind.
 #
@@ -84,6 +77,22 @@ check "scripts/shell-files.sh exits 0" "$rc"
 check "it writes nothing to stderr" \
     "$([ ! -s "$T/err" ] && echo 0 || echo 1)" "($(tr '\n' ' ' < "$T/err"))"
 
+# The same, with the locale PINNED to UTF-8. The check above inherits whatever
+# locale the developer happens to have, and under LC_CTYPE=C every byte is
+# legal, so it passed on a Mac while CI's macOS runner failed: BSD sed rejects
+# an invalid multibyte sequence from a tracked binary file with "RE error:
+# illegal byte sequence". GNU sed does not, so Ubuntu was quiet too. Pin it, and
+# the gap cannot reopen on whichever machine runs the tests.
+for loc in en_US.UTF-8 C; do
+    LC_ALL="$loc" "$SCRIPT" > "$T/plain.$loc" 2> "$T/err.$loc"
+    check "LC_ALL=$loc: exits 0" "$?" "($(tr '\n' ' ' < "$T/err.$loc"))"
+    check "LC_ALL=$loc: writes nothing to stderr" \
+        "$([ ! -s "$T/err.$loc" ] && echo 0 || echo 1)" "($(tr '\n' ' ' < "$T/err.$loc"))"
+    check "LC_ALL=$loc: names the same files as the default locale" \
+        "$(cmp -s "$T/plain" "$T/plain.$loc" && echo 0 || echo 1)"
+done
+unset loc
+
 # The precondition for the check above. The detector reads every tracked file,
 # so a binary one in the tree is what makes it read NULs at all; without one,
 # "writes nothing to stderr" would pass whatever the detector did with them.
@@ -100,32 +109,6 @@ done < "$T/tracked"
 check "the tree still carries a binary file, so the check above has teeth ($binary)" \
     "$([ -n "$binary" ] && echo 0 || echo 1)" \
     "(nothing in the tree holds a NUL, so stderr proves nothing)"
-
-# The second precondition, and the other half of the same lesson. The check
-# above asserts empty stderr in whatever locale the developer happens to be
-# in, and a shell with LC_ALL=C or an empty LANG is byte-clean by definition,
-# so on such a machine it proves nothing either. BSD sed refuses to run a
-# bracket expression over invalid multibyte input -- "RE error: illegal byte
-# sequence", once per binary file -- while GNU sed is quiet, so a detector
-# missing an LC_ALL=C passed on Ubuntu and on any C-locale Mac, and failed
-# only on CI's macOS leg. Re-run it in a UTF-8 locale so the assertion holds
-# wherever the test runs. `locale -a` spells these differently per platform
-# (en_US.UTF-8 on macOS, en_US.utf8 and C.utf8 on Ubuntu), so take the first
-# one the machine admits to rather than naming one.
-utf8="$(locale -a 2>/dev/null | grep -iE '\.utf-?8$' | head -n 1)"
-if [ -n "$utf8" ]; then
-    LC_ALL="$utf8" "$SCRIPT" > "$T/plain.utf8" 2> "$T/err.utf8"
-    check "it writes nothing to stderr in a UTF-8 locale ($utf8)" \
-        "$([ ! -s "$T/err.utf8" ] && echo 0 || echo 1)" \
-        "($(tr '\n' ' ' < "$T/err.utf8"))"
-    check "and names exactly the same files there" \
-        "$(cmp -s "$T/plain" "$T/plain.utf8" && echo 0 || echo 1)" \
-        "(the detector's answer must not depend on the locale)"
-else
-    # Not a silent pass: say so, and say what went unchecked.
-    check "a UTF-8 locale is available to re-run the detector in" 1 \
-        "(locale -a names none, so the stderr check was only made in ${LC_ALL:-${LANG:-the default locale}})"
-fi
 
 n="$(wc -l < "$T/plain" | tr -d ' ')"
 # A floor, not a count: the tree carries about a hundred shell files, so 50
