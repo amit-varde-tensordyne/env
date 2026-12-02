@@ -9,6 +9,9 @@ argument-hint: "[version] [repo] [--target BRANCH]"
 Follow `~/.claude/skills/gu-common/CONVENTIONS.md`. `gu` = `bash ~/.claude/skills/gu-common/bin/gu`.
 
 ## Cut a release
+0. **A repo with its own release script owns this.** If the repo root has one (the `env` repo has
+   `create_release.sh`), run that instead of the steps below: it carries that repo's own gates and
+   its own resume path, and the generic flow would skip both. Show `./create_release.sh -n` first.
 1. **Facts:** `gu release [repo] [--target B]` prints the last tag, commits since, the suggested version with the reason,
    and a notes draft grouped Breaking / Features / Fixes / Other. Also `gh release list --limit 5`.
 2. **Version** (skip if given): `<suggested>` · the other SemVer bumps · `-rc.1` prerelease. Follow the repo's tag scheme.

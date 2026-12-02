@@ -148,6 +148,38 @@ jobs:
       - name: every shell file is covered by the lint gates
         run: ./tests/test-shell-files.sh
 
+      # release.yaml drives create_release.sh and bin/pin-env-repo.sh, and this
+      # repo ships no yaml parser: lib/release-conf.bash reads a restricted
+      # subset. It is strict on purpose - a release that read a key from a typo
+      # as empty is the failure it exists to prevent - so every line outside
+      # the subset is checked as a refusal, not as an empty value.
+      - name: release.yaml is read exactly, and bad lines are refused
+        run: ./tests/test-release-conf.sh
+
+      # A pushed tag cannot be taken back: other repos pin it. This drives
+      # create_release.sh against a local bare origin with a fake gh - every
+      # gate refuses what it should, a -y run stops before the push without
+      # --allow-push, and a re-run after a half-finished release creates only
+      # the missing piece instead of a second release.
+      - name: create_release.sh gates, refusals and resume
+        run: ./tests/test-create-release.sh
+
+      # create_release.sh carries copies of the bump and notes-grouping blocks
+      # from `gu release`, because the skills are linked into ~/.claude without
+      # this checkout and cannot source lib/. Same trade as bootstrap.sh, same
+      # guard: the copies must not drift, or the two would suggest different
+      # versions for one set of pull requests.
+      - name: create_release.sh is in step with gu release
+        run: ./tests/test-release-notes-drift.sh
+
+      # An overlay repo pins this one as a submodule at a release tag.
+      # `pin-env-repo.sh verify` is the audit that the committed gitlink really
+      # is that tag's commit, so it is checked against a pin moved off a
+      # release, a forged gitlink, and a lightweight tag - not only against a
+      # correct pin.
+      - name: pin-env-repo.sh add, status, move and verify
+        run: ./tests/test-pin-env-repo.sh
+
       # Each test builds a throwaway HOME, WORK and git repos under its own temp
       # directory and puts fakes for gh/ssh/curl on PATH, so none of this touches
       # the runner outside that directory or reaches the network.

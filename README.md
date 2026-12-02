@@ -56,6 +56,11 @@ Nothing moves from `_review/` into the repo on its own: you read it and decide.
 [Privacy](docs/privacy.md) covers the whole flow, including keys and encrypted
 host config.
 
+**Cut a release** — `./create_release.sh`. Git tags are the only version here:
+no `VERSION` file and no bump commit. Another repo pins a release by keeping
+this one as a git submodule at the tag, and audits that pin with
+`pin-env-repo.sh verify`. See [Releases](docs/release.md).
+
 ## Docs
 
 | Topic | What's in it |
@@ -69,6 +74,7 @@ host config.
 | [Claude Code](docs/claude-code.md) | Shared `claude/settings.json`, Code Mode default, local opt-out, permissions, sandbox, and `env-doctor` checks |
 | [Claude Code skills](docs/claude-skills.md) | The `/commands` in `claude/skills/`, grouped: repo health across `$WORK`, branches and worktrees, changes and pull requests, GitHub project work, access and machine setup |
 | [gu](docs/gu.md) | The command half of the `/gu-*` skills, git utils (like `bu` and `fu`), its `gu-<command>` / `gu-<skill>` / `gu-<skill>-all` aliases, and the one scope and option convention they all follow |
+| [Releases](docs/release.md) | Cutting a release of this repo (the gates, and how a half-finished one is resumed), and how another repo pins one as a git submodule and audits that pin |
 | [Forks](docs/fork.md) | Fork the repo from `bootstrap.sh`, and `/gu-fork-sync` to pull the original's changes into your fork or send yours back, always through PRs |
 | [Worktree flow](docs/worktree-flow.md) | Create a worktree, work in it, PR, merge and clean up; for Claude Code, Cursor and VS Code users |
 | [Customize](docs/customize.md) | Which file to edit to make it yours, and what to change first |
@@ -81,6 +87,8 @@ host config.
 | `env.conf` | Where the repo lives (`ENV_REPO`, `ENV_BRANCH`, `ENV_UPSTREAM`): the one place to change when you fork |
 | `bootstrap.sh` | Entry point: asks for `WORK`, fetches the repo, runs `setup-env.sh` |
 | `setup-env.sh` | The installer: pre-commit hook, shell rc, SSH, Claude Code, Cursor, dotfiles, tools and shortcuts |
+| `create_release.sh` | Cut a release: every gate (secret scan, lint, CI on the exact commit), then an annotated tag and a GitHub release ([Releases](docs/release.md)) |
+| `release.yaml` | Release and pin settings: tag prefix, first version, the workflow that gates a tag, and the default submodule path for a consumer repo |
 | `tools/` | `install.sh` orchestrator + `install_<name>.sh` per tool (macOS and Linux), each able to install, update or reinstall; shell: `env-install`, `pydev-install` |
 | `tests/` | Standalone bash scripts, each in a throwaway `HOME` and `WORK` with no network. `check-helper-drift.sh` keeps `bootstrap.sh` honest; the rest cover the tool manifest, the Claude skill links, `gu br`, `gu worktree`, `gu fork`, `test-gu-scope.sh` (the scope and option convention every `/gu-*` skill relies on), `test-gu-submodule-sync.sh` (submodule depth of `gu update`), `test-dotfile-include.sh` (the dotfile-variant block, under bash, zsh and tcsh), the bootstrap prompts and the Cursor shortcut ([CI](docs/setup.md#ci)) |
 | `bin/` | Commands, on `PATH` |
