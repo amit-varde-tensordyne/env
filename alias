@@ -147,37 +147,49 @@ alias fu-unix2dos='fu-dos2unix --to-dos'                               # LF -> C
 # =============================================================================
 # GIT - other names for bin/ commands
 # =============================================================================
-alias gu-update-all='gu-update --all'                                  # Update every repo under $WORK
-
 # gu (git utils): the command half of the /gu-* skills (docs/gu.md). gu-<command> runs
 # one command; gu-<skill> runs what the skill of that name looks at first. gu-update is its own command.
-alias gu-ws='gu ws'                                                    # Status of every repo under $WORK (+ submodules)
+# Scope everywhere: no repo = the repo you are in, names = those, --all-repos = every repo under
+# $WORK (what the gu-<skill>-all aliases pass). Verbs are flags too: gu-br --switch main.
+alias gu-ws='gu ws'                                                    # Status of this repo (+ submodules); --all-repos for every repo
 alias gu-ctx='gu ctx'                                                  # Everything about one repo: branch, sync, tree, PR, guides
-alias gu-prs='gu prs'                                                  # PR lists: gu-prs [mine|review|repo]
+alias gu-prs='gu prs'                                                  # PR lists: gu-prs [--mine|--review|--here]
 alias gu-pr='gu pr'                                                    # One PR: CI, review, mergeability, threads
 alias gu-ci='gu ci'                                                    # Failing CI: first errors from the logs
 alias gu-threads='gu threads'                                          # Unresolved review threads of a PR
 alias gu-branches='gu branches'                                        # Branch inventory: merged, gone, unpushed, PRs
-alias gu-br='gu br'                                                    # Branches: gu-br [list|switch|create|delete]
+alias gu-br='gu br'                                                    # Branches: gu-br [--list|--switch|--create|--delete]
 alias gu-lock='gu lock'                                                # Lock repos against accidental changes
 alias gu-unlock='gu unlock'                                            # Undo gu-lock
-alias gu-locks='gu locks'                                              # Which repos are locked
+alias gu-locks='gu lock --status'                                      # Which repos are locked
 alias gu-readme='gu readme'                                            # README/docs check for a change
 alias gu-release='gu release'                                          # Last tag, what merged since, next version
 alias gu-auth='gu auth'                                                # Diagnose gh/git GitHub authentication
 alias gu-worktree='gu worktree'                                        # Same as wt
-alias gu-fork='gu fork'                                                # Fork and original: status|wire|pull|land|send|forks|take
-alias gu-status='gu ws'                                                # /gu-status: every repo's state
-alias gu-pr-status='gu prs mine'                                       # /gu-pr-status: your open PRs with CI and review
-alias gu-pr-review='gu prs review'                                     # /gu-pr-review: PRs waiting for your review
-alias gu-merge='gu prs repo'                                           # /gu-merge: this repo's open PRs and whether they can merge
+alias gu-fork='gu fork'                                                # Fork and original: --status|--wire|--pull|--land|--send|--forks|--take
+alias gu-status='gu ws'                                                # /gu-status: this repo's state
+alias gu-pr-status='gu prs --here'                                     # /gu-pr-status: this repo's open PRs with CI and review
+alias gu-pr-review='gu prs --review'                                   # /gu-pr-review: PRs waiting for your review
+alias gu-merge='gu prs --here'                                         # /gu-merge: this repo's open PRs and whether they can merge
 alias gu-actions='gu ci'                                               # /gu-actions: failing CI
 alias gu-repo='gu ctx'                                                 # /gu-repo: this repo's identity, sync, tree and PR
-alias gu-fork-sync='gu fork status'                                    # /gu-fork-sync: what the fork and its original each lack
-alias wt='gu worktree'                                                 # Worktrees: wt list|add|move|remove|cleanup|reset (docs/worktree-flow.md)
-alias wt-list='gu worktree list --fetch --gh'                          # Every worktree, with merged / squash-merged notes
-alias wt-add='gu worktree add'                                         # wt-add <repo> <branch> [--name N] | wt-add <repo> --pr <n>
-alias wt-mv='gu worktree move'                                         # wt-mv <path> <new-name> [--branch]
-alias wt-rm='gu worktree remove --delete-branch'                       # wt-rm <path>: remove, and its branch if merged
-alias wt-cleanup='gu worktree cleanup'                                 # List worktrees safe to delete (clean + merged, stale); --apply removes
-alias wt-reset='gu worktree reset'                                     # Plan moving stray worktrees into <repo>/.claude/worktrees; --apply moves
+alias gu-fork-sync='gu fork --status'                                  # /gu-fork-sync: what the fork and its original each lack
+
+# gu-<skill>-all: the same skill over every repo under $WORK (the /gu-<skill>-all skills).
+alias gu-update-all='gu-update --all'                                  # Update every repo under $WORK
+alias gu-status-all='gu ws --all-repos'                                # Status of every repo under $WORK (+ submodules)
+alias gu-lock-all='gu lock --all-repos'                                # Lock every repo under $WORK
+alias gu-unlock-all='gu unlock --all-repos'                            # Unlock every repo under $WORK
+alias gu-locks-all='gu lock --status --all-repos'                      # Which of your repos are locked
+alias gu-worktree-all='gu worktree --list --all-repos --fetch --gh'    # Every worktree in every repo, with merged notes
+alias gu-pr-status-all='gu prs --mine'                                 # Your open PRs across every repo
+# /gu-br-all, /gu-push-all and /gu-fork-sync-all have no alias: they loop a single-repo command
+# per repo and decide per repo, which is the skill's job, not a shell alias's.
+
+alias wt='gu worktree'                                                 # Worktrees: wt --list|--add|--move|--remove|--cleanup|--reset (docs/worktree-flow.md)
+alias wt-list='gu worktree --list --fetch --gh'                        # Every worktree of this repo, with merged / squash-merged notes
+alias wt-add='gu worktree --add'                                       # wt-add <repo> <branch> [--name N] | wt-add <repo> --pr <n>
+alias wt-mv='gu worktree --move'                                       # wt-mv <path> <new-name> [--branch]
+alias wt-rm='gu worktree --remove --delete-branch'                     # wt-rm <path>: remove, and its branch if merged
+alias wt-cleanup='gu worktree --cleanup'                               # List worktrees safe to delete (clean + merged, stale); --apply removes
+alias wt-reset='gu worktree --reset'                                   # Plan moving stray worktrees into <repo>/.claude/worktrees; --apply moves

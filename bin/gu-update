@@ -26,7 +26,8 @@
 #                 Default: the repo you are in (gu-update-all: every repo).
 #
 # OPTIONS:
-#   -a, --all     Every git repo directly under $WORK (what gu-update-all does)
+#   -a, --all     Every git repo directly under $WORK (what gu-update-all does).
+#                 --all-repos is the same flag, spelled as `gu` spells it.
 #   -n, --dry-run Fetch and show the plan; change nothing
 #   -y, --yes     Don't ask before updating
 #   -h, --help    Show this help
@@ -91,7 +92,7 @@ gu_update_status() {
 trap gu_update_status EXIT
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        -a|--all)     all=1 ;;
+        -a|--all|--all-repos) all=1 ;;
         -n|--dry-run) dry_run=1 ;;
         -y|--yes)     yes=1 ;;
         -*)           err "unknown option: $1 (see -h)"; exit 1 ;;
@@ -118,7 +119,10 @@ if [[ $all -eq 0 ]]; then
         add_status_repo "$top"
     done
 fi
-plan=$("$GU" ws --fetch --plan ${repos[@]+"${repos[@]}"}) || exit 1
+# gu's scope rule: no repo name means the repo you are in, so --all has to say
+# --all-repos. ($repos is empty exactly when --all was given, see above.)
+scope=(); [[ $all -eq 1 ]] && scope=(--all-repos)
+plan=$("$GU" ws --fetch --plan ${scope[@]+"${scope[@]}"} ${repos[@]+"${repos[@]}"}) || exit 1
 
 # The plan names repos by folder name; map a name back to what was asked for,
 # so repos outside $WORK (given as paths) still resolve. Bash 3.2: no assoc arrays.

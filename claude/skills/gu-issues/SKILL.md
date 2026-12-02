@@ -1,7 +1,7 @@
 ---
 name: gu-issues
 description: Work with GitHub issues - search and list, read with comments, file a well-formed bug or feature using the repo's templates, comment, label, assign, link to PRs, close or reopen, triage a batch. Use for "file an issue", "open a bug for", "issues assigned to me", "find the issue about", "comment on issue 42", "close this issue", "triage issues".
-argument-hint: "[issue-number | keywords]"
+argument-hint: "[issue-number | keywords] [repo]"
 ---
 
 # GitHub issues

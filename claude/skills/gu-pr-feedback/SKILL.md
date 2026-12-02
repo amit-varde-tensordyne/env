@@ -1,7 +1,7 @@
 ---
 name: gu-pr-feedback
 description: Move your own open PR toward merge - address review comments, reply to and resolve threads, update the branch from base (rebase or merge), resolve conflicts, push, mark ready, re-request review. Use for "address the review comments", "fix what the reviewer asked", "rebase my PR", "my PR has conflicts", "update the branch", "mark ready".
-argument-hint: "[pr-number]"
+argument-hint: "[pr-number] [--repo owner/name]"
 ---
 
 # Address PR feedback

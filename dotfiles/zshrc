@@ -36,7 +36,12 @@ alias ll='ls -lah'
 
 # --- optional integrations ---
 [ -f "$HOME/.iterm2_shell_integration.zsh" ] && source "$HOME/.iterm2_shell_integration.zsh"
-[ -f "$HOME/.alias" ] && source "$HOME/.alias"
+
+# ~/.alias used to be sourced here, as the one variant this file knew about.
+# setup-env.sh now writes a block below that sources every variant you have
+# (.alias, .aliases, .alias.local, .company.alias, .exports, .functions, ...),
+# from the DOTFILE_* globs in the repo's env.conf. Run `setup-env.sh --only
+# dotfiles` to add or refresh it, and `env-doctor` to see what it matches.
 
 # --- local overrides (employer/machine specific, secrets via a secrets manager, NOT here) ---
 [ -f "$HOME/.zshrc.local" ] && source "$HOME/.zshrc.local"

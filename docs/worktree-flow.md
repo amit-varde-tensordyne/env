@@ -25,7 +25,7 @@ The folder is the one Claude Code uses for its own worktrees: Claude desktop
 sessions and `claude --worktree` create theirs there too (branch `claude/<name>`).
 So every worktree of a repo is in one place, and the tools see each other's.
 A `.claude/worktrees/` line in the repo's `.git/info/exclude` keeps the folder
-out of `git status`; `gu worktree add` writes it if Claude Code hasn't.
+out of `git status`; `gu worktree --add` writes it if Claude Code hasn't.
 
 ```text
 ┌──────────────────────────────────────────────┐
@@ -74,13 +74,13 @@ terminal (`gu` is on your `PATH`):
 
 | Command | What it does |
 |---|---|
-| `gu worktree add <repo> <branch> [--name <name>]` | New worktree. A new branch starts from `origin/<default>`; an existing branch is checked out as is. `<name>` defaults to the branch |
-| `gu worktree add <repo> --pr <n> [--name <name>]` | Check out PR `n` as branch `pr-<n>` (for reviewing) |
-| `gu worktree list [repo...] [--fetch] [--gh]` | Every worktree. On a terminal: grouped by repo, with PR number and status (below). Piped: `\|` rows with notes such as `merged`, `merged(#12)`, `upstream-gone`, `LOCKED` |
-| `gu worktree move <path> <new-name> [--branch]` | Rename the folder; `--branch` also renames a branch that was never pushed |
-| `gu worktree remove <path> [--delete-branch]` | Remove a clean worktree; `--delete-branch` deletes its branch only if the work is already merged |
-| `gu worktree cleanup [repo...] [--apply\|-n]` | List the worktrees that are safe to delete (clean and merged, or folder already gone), then ask: all, select one by one, or none. `--apply` removes them all without asking; `-n` only lists |
-| `gu worktree reset [repo...] [--all] [--apply]` | Move worktrees that live elsewhere into `<repo>/.claude/worktrees/` (see [Gather stray worktrees](#gather-stray-worktrees)) |
+| `gu worktree --add <repo> <branch> [--name <name>]` | New worktree. A new branch starts from `origin/<default>`; an existing branch is checked out as is. `<name>` defaults to the branch |
+| `gu worktree --add <repo> --pr <n> [--name <name>]` | Check out PR `n` as branch `pr-<n>` (for reviewing) |
+| `gu worktree --list [repo...] [--all-repos] [--fetch] [--gh]` | Worktrees of this repo, the ones named, or (`--all-repos`) every repo under `$WORK`. On a terminal: grouped by repo, with PR number and status (below). Piped: `\|` rows with notes such as `merged`, `merged(#12)`, `upstream-gone`, `LOCKED` |
+| `gu worktree --move <path> <new-name> [--branch]` | Rename the folder; `--branch` also renames a branch that was never pushed |
+| `gu worktree --remove <path> [--delete-branch]` | Remove a clean worktree; `--delete-branch` deletes its branch only if the work is already merged |
+| `gu worktree --cleanup [repo...] [--apply\|-n]` | List the worktrees that are safe to delete (clean and merged, or folder already gone), then ask: all, select one by one, or none. `--apply` removes them all without asking; `-n` only lists |
+| `gu worktree --reset [repo...] [--all] [--apply]` | Move worktrees that live elsewhere into `<repo>/.claude/worktrees/` (see [Gather stray worktrees](#gather-stray-worktrees)) |
 
 In your shell, the same commands have short aliases: `wt` (`gu worktree`), `wt-list`
 (`list --fetch --gh`), `wt-add`, `wt-mv`, `wt-rm` (`remove --delete-branch`), `wt-cleanup` and `wt-reset`.
@@ -88,9 +88,9 @@ In your shell, the same commands have short aliases: `wt` (`gu worktree`), `wt-l
 `add` also takes `--submodules` (needed for `pyxis` and `rock`), `--from <ref>`
 (another start point) and `--detach` (read-only; works on a locked repo).
 
-### What `wt list` shows
+### What `wt --list` shows
 
-On a terminal, `wt list` (or `wt-list`, which fetches first) groups worktrees by repo:
+On a terminal, `wt --list` (or `wt-list`, which fetches first) groups worktrees by repo:
 
 ```text
 env : ~/work/env : amit-varde/env
@@ -138,7 +138,7 @@ on merge, or `/gu-repo` cleans up old ones.
 ## Gather stray worktrees
 
 Worktrees made outside this flow can live anywhere, for example
-`~/work/env-worktrees/` or a folder VS Code chose. `wt list` marks them
+`~/work/env-worktrees/` or a folder VS Code chose. `wt --list` marks them
 `outside`. `wt-reset` moves them into `<repo>/.claude/worktrees/<folder name>`:
 
 ```bash
@@ -194,11 +194,11 @@ all read the skills in `~/.claude/skills`.
 **Under the sandbox.** Claude's command sandbox can block writes to another
 repo's `.git` (so `git worktree add/move/remove` fail) and blocks opening apps.
 When that happens Claude prints the exact command. Run it with `!` in the message
-box, for example `! gu worktree add rock login-fix`.
+box, for example `! gu worktree --add rock login-fix`.
 
 **Desktop app session worktrees.** The Claude desktop app puts each session's
 worktree in the same folder, `<repo>/.claude/worktrees/<name>`, on a branch
-called `claude/<name>`. `wt list` shows them next to yours, and steps 4–6 work
+called `claude/<name>`. `wt --list` shows them next to yours, and steps 4–6 work
 for them too: the PR title offered is the session's worktree name. The app
 tracks these, so don't rename or remove one while its session is open; archiving
 the session in the app is the usual cleanup.
@@ -210,7 +210,7 @@ Cursor also reads `~/.claude/skills`, so in Cursor's agent chat the same
 above. From a terminal:
 
 ```bash
-gu worktree add rock login-fix --submodules
+gu worktree --add rock login-fix --submodules
 ```
 
 ```bash
@@ -224,11 +224,11 @@ cursor ~/work/rock/.claude/worktrees/login-fix
 - After the merge, close the window first, then:
 
 ```bash
-gu worktree list rock --fetch --gh
+gu worktree --list rock --fetch --gh
 ```
 
 ```bash
-gu worktree remove ~/work/rock/.claude/worktrees/login-fix --delete-branch
+gu worktree --remove ~/work/rock/.claude/worktrees/login-fix --delete-branch
 ```
 
 ## VS Code users
@@ -237,7 +237,7 @@ With the Claude Code extension for VS Code, the skills work as in the Claude
 Code steps. Without it, use the integrated terminal:
 
 ```bash
-gu worktree add rock login-fix --submodules
+gu worktree --add rock login-fix --submodules
 ```
 
 ```bash
@@ -249,7 +249,7 @@ code ~/work/rock/.claude/worktrees/login-fix
 - PR: `gh pr create --title login-fix` from the worktree's terminal, or the
   GitHub Pull Requests extension. Either way, use the worktree name as the title.
 - VS Code's own "Create Worktree" command puts worktrees wherever you choose.
-  `wt list` still shows them, marked `outside`, and `remove --delete-branch`
+  `wt --list` still shows them, marked `outside`, and `remove --delete-branch`
   works on them. `wt-reset` moves them into `<repo>/.claude/worktrees/`.
 - After the merge, close the window, then run `list` and `remove` as in the Cursor section.
 

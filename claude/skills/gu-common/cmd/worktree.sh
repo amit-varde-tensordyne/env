@@ -1,6 +1,8 @@
 # shellcheck shell=bash  # sourced by bin/gu, so no shebang of its own
-#: worktree list|add|move|remove|cleanup|reset - linked worktrees in <repo>/.claude/worktrees/<name> (Claude Code's default)
-# list [repo...] [--fetch] [--gh] [--view|--rows]
+#: worktree [--list|--add|--move|--remove|--cleanup|--reset] - linked worktrees in <repo>/.claude/worktrees/<name> (Claude Code's default); the verbs also work positionally
+# list, cleanup and reset take the usual scope: no repo = the one you are in, names = those,
+# --all-repos = every repo under $WORK. add, move and remove act on one repo or one path.
+# list [repo...] [--all-repos] [--fetch] [--gh] [--view|--rows]
 #   On a terminal (or --view): grouped by repo, one line per linked worktree:
 #     <repo> : <main checkout> : <remote>
 #          WORKTREE  PATH    PR      STATUS      BRANCH   (a header line, then one line per worktree)
@@ -22,10 +24,10 @@
 #   never the main worktree; dirty needs --force. --delete-branch then deletes the local branch
 #   only when its work is already in the default branch: an ancestor of it, or the head of a
 #   merged PR (squash merges). Otherwise it keeps the branch and prints "kept:".
-# cleanup [repo...] [--apply]            list worktrees that are safe to delete: clean (no uncommitted or untracked
-#                                        files) and merged, plus stale entries whose folder is gone. --apply removes
-#                                        them (with their local branch) and clears the stale entries.
-# reset [repo...] [--all] [--apply]      move linked worktrees that live elsewhere into <repo>/.claude/worktrees/
+# cleanup [repo...] [--all-repos] [--apply]   list worktrees that are safe to delete: clean (no uncommitted or
+#                                        untracked files) and merged, plus stale entries whose folder is gone.
+#                                        --apply removes them (with their local branch) and clears stale entries.
+# reset [repo...] [--all-repos] [--all] [--apply]   move linked worktrees that live elsewhere into <repo>/.claude/worktrees/
 #   Dry run unless --apply. Cursor's worktrees (~/.cursor/worktrees/) are skipped unless --all: Cursor
 #   tracks them, and moving one breaks its open window.
 # Worktrees live where Claude Code puts its own: <main checkout>/.claude/worktrees/<name>, kept out of
@@ -153,7 +155,7 @@ wt_list_repo() {      # $1 main, $2 gh file or ""
 }
 
 wt_list() {
-  local names=() r main fetch=0 usegh=0 ghf="" view=0
+  local names=() scope="" r main fetch=0 usegh=0 ghf="" view=0
   [ "${GU_TTY:-}" = 1 ] && view=1
   case " $* " in *" --rows "*) view=0 ;; *" --view "*) view=1 ;; esac
   if [ "$view" -eq 1 ]; then wt_view "$@"; return; fi
@@ -162,13 +164,13 @@ wt_list() {
       --fetch) fetch=1 ;;
       --gh) usegh=1 ;;
       --rows|--view) ;;
+      --all-repos) scope=--all-repos ;;
       -*) die "worktree list: unknown option $1" ;;
       *) names+=("$1") ;;
     esac
     shift
   done
-  repos_from_args ${names[@]+"${names[@]}"}
-  [ ${#REPOS[@]} -gt 0 ] || die "worktree list: no git repos under $GU_WORK"
+  repos_from_args ${scope:+"$scope"} ${names[@]+"${names[@]}"}
   [ "$usegh" -eq 1 ] && ghf=$(mktemp "${TMPDIR:-/tmp}/gu.XXXXXX")
   echo "repo|path|branch|dirty|notes"
   for r in "${REPOS[@]}"; do
@@ -364,12 +366,13 @@ wt_move() {
 }
 
 wt_cleanup() {        # list the worktrees that are safe to delete; remove all, some (asked), or none
-  local names=() apply=0 dry=0 ask=0 r main repo prf line path br note kept=0 i n ans pick
+  local names=() scope="" apply=0 dry=0 ask=0 r main repo prf line path br note kept=0 i n ans pick
   local -a CP CB KM KR KP KB KN SM SP
   while [ $# -gt 0 ]; do
     case "$1" in
       --apply) apply=1 ;;
       -n|--dry-run) dry=1 ;;
+      --all-repos) scope=--all-repos ;;
       -*) die "worktree cleanup: unknown option $1" ;;
       *) names+=("$1") ;;
     esac
@@ -379,8 +382,7 @@ wt_cleanup() {        # list the worktrees that are safe to delete; remove all, 
   if [ "$apply" -eq 0 ] && [ "$dry" -eq 0 ]; then
     if [ "${GU_INTERACTIVE:-}" = 1 ] || { [ "${GU_TTY:-}" = 1 ] && [ -t 0 ]; }; then ask=1; fi
   fi
-  repos_from_args ${names[@]+"${names[@]}"}
-  [ ${#REPOS[@]} -gt 0 ] || die "worktree cleanup: no git repos under $GU_WORK"
+  repos_from_args ${scope:+"$scope"} ${names[@]+"${names[@]}"}
   prf=$(mktemp "${TMPDIR:-/tmp}/gu.XXXXXX")
   KM=(); KR=(); KP=(); KB=(); KN=(); SM=(); SP=()
   for r in "${REPOS[@]}"; do
@@ -549,19 +551,19 @@ wt_paint_status() {   # status words -> colored (Google palette)
 wt_pad() { printf '%s%*s' "$1" $(( $2 - ${#1} )) ''; }   # $1 text, $2 width (pads after the text)
 
 wt_view() {           # grouped human view (see header)
-  local names=() fetch=0 r main prf line path br head det slug quiet=0 i
+  local names=() scope="" fetch=0 r main prf line path br head det slug quiet=0 i
   local -a N P B R S RP
   while [ $# -gt 0 ]; do
     case "$1" in
       --fetch) fetch=1 ;;
       --gh|--view|--rows) ;;
+      --all-repos) scope=--all-repos ;;
       -*) die "worktree list: unknown option $1" ;;
       *) names+=("$1") ;;
     esac
     shift
   done
-  repos_from_args ${names[@]+"${names[@]}"}
-  [ ${#REPOS[@]} -gt 0 ] || die "worktree list: no git repos under $GU_WORK"
+  repos_from_args ${scope:+"$scope"} ${names[@]+"${names[@]}"}
   gu_palette
   prf=$(mktemp "${TMPDIR:-/tmp}/gu.XXXXXX")
   for r in "${REPOS[@]}"; do
@@ -623,18 +625,18 @@ wt_view() {           # grouped human view (see header)
 }
 
 wt_reset() {          # move linked worktrees that live elsewhere into <repo>/.claude/worktrees/
-  local names=() all=0 apply=0 r main repo root line path br locked owner name dest k moved=0 todo=0 skipped=0
+  local names=() scope="" all=0 apply=0 r main repo root line path br locked owner name dest k moved=0 todo=0 skipped=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --all) all=1 ;;
       --apply) apply=1 ;;
+      --all-repos) scope=--all-repos ;;
       -*) die "worktree reset: unknown option $1" ;;
       *) names+=("$1") ;;
     esac
     shift
   done
-  repos_from_args ${names[@]+"${names[@]}"}
-  [ ${#REPOS[@]} -gt 0 ] || die "worktree reset: no git repos under $GU_WORK"
+  repos_from_args ${scope:+"$scope"} ${names[@]+"${names[@]}"}
   for r in "${REPOS[@]}"; do
     main=$(wt_main "$r") || exit 1
     repo=$(basename "$main")
@@ -675,15 +677,15 @@ wt_reset() {          # move linked worktrees that live elsewhere into <repo>/.c
 }
 
 main() {
-  local sub="${1:-}"
-  [ $# -gt 0 ] && shift
-  case "$sub" in
+  gu_subcmd "" "list add move remove cleanup reset" "$@"
+  set -- ${GU_SUBARGS[@]+"${GU_SUBARGS[@]}"}
+  case "$GU_SUB" in
     list) wt_list "$@" ;;
     add) wt_add "$@" ;;
     move) wt_move "$@" ;;
     remove) wt_remove "$@" ;;
     cleanup) wt_cleanup "$@" ;;
     reset) wt_reset "$@" ;;
-    *) die "usage: gu worktree list|add|move|remove|cleanup|reset" ;;
+    *) die "usage: gu worktree --list|--add|--move|--remove|--cleanup|--reset (the verbs also work positionally)" ;;
   esac
 }

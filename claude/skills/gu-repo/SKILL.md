@@ -1,13 +1,15 @@
 ---
 name: gu-repo
 description: Repository housekeeping with git and gh - clone with submodules, fork and sync a fork, repo info, read a file on another branch, update or bump submodules. Use for "clone the X repo", "fork this", "sync my fork", "update submodules", "bump a submodule", "what's the default branch", "read a file on another branch". Branches themselves are /gu-br.
-argument-hint: "[owner/name]"
+argument-hint: "[owner/name | repo] [--clone|--info|--fork|--submodules]"
 ---
 
 # Repo housekeeping
 
 Follow `~/.claude/skills/gu-common/CONVENTIONS.md`. `gu` = `bash ~/.claude/skills/gu-common/bin/gu`.
-With a bare `/gu-repo`, ask first: `Clone` · `Sync fork` · `Repo info` · `Update submodules`.
+With a bare `/gu-repo`, ask first: `Clone` · `Repo info` · `Fork` · `Update submodules` (also
+`--clone`, `--info`, `--fork`, `--submodules`). One repo at a time: there is no `/gu-repo-all`,
+because cloning, forking and bumping submodules each name one repo.
 
 ## Clone
 Ask: location `~/work/<name>` · current dir; depth `Full with submodules` · `--depth 1` · `No submodules`.
@@ -20,7 +22,7 @@ against the parent's org, so clone from the org, not a personal fork.
 `gh api repos/O/R/branches/<b>/protection` (a 404 means none, or no access).
 
 ## Forks
-`gh repo fork owner/name --clone --remote` (adds `upstream`), then `gu fork wire <repo>` to disable pushing to
+`gh repo fork owner/name --clone --remote` (adds `upstream`), then `gu fork --wire <repo>` to disable pushing to
 `upstream`. Syncing in either direction (pull the original in, send commits back, take from forks) is
 `/gu-fork-sync`: hand off to it.
 

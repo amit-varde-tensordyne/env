@@ -1,5 +1,5 @@
 # shellcheck shell=bash  # sourced by bin/gu, so no shebang of its own
-#: fork status|wire|pull|land|send|forks|take - keep a GitHub fork and its original in step, always through PRs (/gu-fork-sync)
+#: fork [--status|--wire|--pull|--land|--send|--forks|--take] [repo] - keep a GitHub fork and its original in step, always through PRs (/gu-fork-sync); the verbs also work positionally
 # status [repo] [--no-fetch] [--no-gh]
 #   Read-only. Role (fork or original), the upstream remote and whether pushing to it is disabled,
 #   behind/ahead of origin/<default> vs upstream/<default>, incoming commits (in the original, not
@@ -317,7 +317,9 @@ fk_take() {
 }
 
 main() {
-  local sub="${1:-status}"; [ $# -gt 0 ] && shift
+  gu_subcmd status "status wire pull land send forks take" "$@"
+  set -- ${GU_SUBARGS[@]+"${GU_SUBARGS[@]}"}
+  local sub="$GU_SUB"
   fk_repo_arg "$@"
   case "$sub" in
     status) fk_status ;;
@@ -327,6 +329,6 @@ main() {
     send) fk_send ;;
     forks) fk_forks ;;
     take) fk_take ;;
-    *) die "usage: gu fork status|wire|pull|land|send|forks|take [repo] ... (gu help)" ;;
+    *) die "usage: gu fork [--status|--wire|--pull|--land|--send|--forks|--take] [repo] ... (gu help)" ;;
   esac
 }

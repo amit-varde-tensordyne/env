@@ -18,6 +18,7 @@
 | Cursor settings | `cursor/settings.json`, `cursor/extensions.txt` | Applied by `cursor-sync apply`; see [Cursor](cursor.md) |
 | Claude working preferences | `claude/CLAUDE.md.example` | `setup-env.sh` offers to copy it to `~/.claude/CLAUDE.md` only when you have none (default no). Edit your copy; keep company names and credentials out of it |
 | Code Mode opt-out (one machine) | `claude/settings.local.json` | Copy from `claude/settings.local.json.example`; git-ignored. See [Claude Code](claude-code.md#turn-code-mode-off) |
+| Your own `~/.alias`, `~/.aliases`, `~/.exports`, `~/.functions` ... | `env.conf` (`DOTFILE_*`) | The installed rc files source every dotfile variant you have. Edit the globs, then `setup-env.sh --only dotfiles` to rewrite the block in each rc file. `env-doctor` shows what matched; `ENV_DOTFILES_OFF=1` turns it off for one shell ([details](setup.md#your-own-dotfile-variants)) |
 | vim, git identity | `dotfiles/vimrc`, `dotfiles/gitconfig.template` | `setup-env.sh --only dotfiles` links `~/.vimrc` and creates `~/.gitconfig` from the template, each only when you have none. The template shows per-employer `includeIf` identities |
 | Secret-scan terms | `.blocklist.local` (git-ignored; start from `blocklist.example`) | One regex per line (employer, project or personal terms); `env-scan` flags any file that matches |
 | Aliases | `alias` | Loaded last, can use everything else |

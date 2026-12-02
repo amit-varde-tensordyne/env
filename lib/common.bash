@@ -457,6 +457,374 @@ env_conf_get() {
         | tail -1
 }
 
+# =============================================================================
+# Dotfile variants in $HOME (DOTFILE_* in env.conf)
+# =============================================================================
+# Your own ~/.alias, ~/.aliases, ~/.alias.local, ~/.company.alias, ~/.exports,
+# ~/.functions and so on. The installed rc files source them from a marked
+# block that do_dotfiles writes; nothing here runs at login. See env.conf for
+# the globs and why each default is what it is.
+#
+# State: the globs live in env.conf (one source of truth) and are BAKED into
+# the block in each installed rc file. So the rc files stay portable, and the
+# way to roll out a pattern change is `setup-env.sh --only dotfiles`, which
+# rewrites the block in place. Nothing else mutates it.
+
+DOTFILE_FAMILIES="DOTFILE_ALIAS DOTFILE_PROFILE DOTFILE_ENV DOTFILE_FUNCTIONS"
+DOTFILE_BEGIN="# >>> env dotfiles (setup-env.sh) >>>"
+DOTFILE_END="# <<< env dotfiles (setup-env.sh) <<<"
+
+# dotfile_conf_file -> the env.conf these functions read.
+# setup-env.sh sets ENV_CONF; every other caller (bin/env-doctor,
+# scripts/export-dotfiles.sh, the tests) would otherwise read nothing and
+# silently find no globs at all, so resolve it here rather than making each
+# caller know.
+#
+# ENV_CONF first, then the checkout THIS file lives in -- deliberately not $BU,
+# which is a login-shell variable that can point at a different checkout
+# entirely. scripts/lib.sh pins its own ROOT for the same reason: a stray $BU
+# must not redirect what a script in this checkout reads.
+dotfile_conf_file() {
+    if [ -n "${ENV_CONF:-}" ] && [ -f "$ENV_CONF" ]; then printf '%s' "$ENV_CONF"; return 0; fi
+    local d
+    d="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd)" || return 0
+    [ -f "$d/env.conf" ] && printf '%s' "$d/env.conf"
+    return 0
+}
+
+# conf_list KEY -> one space-separated item of KEY per line.
+# Never unquoted: a glob must reach the rc block as text, not be expanded here.
+conf_list() {
+    local v
+    v="$(env_conf_get "$1" "$(dotfile_conf_file)")"
+    [ -n "$v" ] || return 0
+    printf '%s\n' "$v" | tr ' \t' '\n\n' | grep -v '^$'
+}
+
+dotfile_globs() {   # every family's globs, in family order, one per line
+    local key
+    for key in $DOTFILE_FAMILIES; do conf_list "$key"; done
+}
+
+# conf_array KEY ARRAYNAME -- fill ARRAYNAME with KEY's items, as TEXT.
+# `for x in $(conf_list KEY)` would be wrong twice over: an item like `.alias.*`
+# is pathname-expanded against the working directory (and with nullglob on it
+# vanishes outright), and a bare `~` is tilde-expanded to $HOME. Reading line by
+# line expands nothing, so a glob reaches the one place it should be expanded.
+conf_array() {
+    local key="$1" name="$2" line
+    eval "$name=()"
+    while IFS= read -r line; do
+        [ -n "$line" ] || continue
+        eval "$name+=(\"\$line\")"
+    done <<EOF
+$(conf_list "$key")
+EOF
+}
+
+# dotfile_skipped_suffix PATH -> 0 when it is expected debris (swap, .bak-*, ...)
+conf_array_globs() {  # $1 array name <- every family's globs, in family order
+    local name="$1" key line
+    eval "$name=()"
+    for key in $DOTFILE_FAMILIES; do
+        while IFS= read -r line; do
+            [ -n "$line" ] || continue
+            eval "$name+=(\"\$line\")"
+        done <<EOF
+$(conf_list "$key")
+EOF
+    done
+}
+
+dotfile_skipped_suffix() {
+    local base sfx
+    local -a sfxs
+    base="$(basename "$1")"
+    conf_array DOTFILE_SKIP_SUFFIX sfxs
+    for sfx in ${sfxs[@]+"${sfxs[@]}"}; do
+        case "$base" in *"$sfx") return 0 ;; esac
+    done
+    # backup() writes <file>.bak-<timestamp>, which no fixed suffix matches.
+    case "$base" in *.bak-*) return 0 ;; esac
+    return 1
+}
+
+dotfile_excluded() {  # PATH -> 0 when its exact name is in DOTFILE_EXCLUDE
+    local base name
+    local -a names
+    base="$(basename "$1")"
+    conf_array DOTFILE_EXCLUDE names
+    for name in ${names[@]+"${names[@]}"}; do
+        [ "$base" = "$name" ] && return 0
+    done
+    return 1
+}
+
+# dotfile_unsafe_reason PATH -> prints why it must not be sourced; silent when safe.
+# -f and -O both follow symlinks, so a link is judged by its target.
+dotfile_unsafe_reason() {
+    local f="$1"
+    [ -e "$f" ] || { printf 'does not exist'; return 0; }
+    [ -f "$f" ] || { printf 'not a regular file'; return 0; }
+    [ -O "$f" ] || { printf 'owned by someone else'; return 0; }
+    [ -r "$f" ] || { printf 'not readable'; return 0; }
+    # POSIX find: -perm -MODE means "all of these bits", so ask for each bit
+    # separately to mean "either". One fork, and the same flags on macOS and Linux.
+    if [ -n "$(find "$f" -maxdepth 0 \( -perm -0020 -o -perm -0002 \) 2>/dev/null)" ]; then
+        printf 'group- or world-writable'
+        return 0
+    fi
+    return 0
+}
+
+# dotfile_candidates -> "<state>|<path>" per line, in the order a shell sources them:
+# family order, alphabetical within a glob, every .local match last.
+#   state: source | skip:<reason> | debris
+# Read-only. Takes the home to scan as $1 (default $HOME), so it is testable.
+dotfile_candidates() {
+    local home="${1:-$HOME}" pass glob f reason seen=""
+    local nullglob_was
+    local -a globs
+    conf_array_globs globs
+    nullglob_was="$(shopt -p nullglob)"
+    shopt -s nullglob
+    for pass in 1 2; do
+        for glob in ${globs[@]+"${globs[@]}"}; do
+            # The ONE deliberate expansion: the pattern text meets the home directory.
+            for f in "$home"/$glob; do
+                case "$f" in *.local) [ "$pass" = 2 ] || continue ;; *) [ "$pass" = 1 ] || continue ;; esac
+                # A literal name that matches nothing comes through unexpanded. It is
+                # simply absent, not a problem, so it is not reported.
+                [ -e "$f" ] || continue
+                # A file matched by two globs is sourced once, at its first match.
+                case "|$seen|" in *"|$f|"*) continue ;; esac
+                seen="$seen|$f"
+                if dotfile_excluded "$f" || dotfile_skipped_suffix "$f"; then
+                    printf 'debris|%s\n' "$f"
+                    continue
+                fi
+                reason="$(dotfile_unsafe_reason "$f")"
+                if [ -n "$reason" ]; then printf 'skip:%s|%s\n' "$reason" "$f"
+                else printf 'source|%s\n' "$f"; fi
+            done
+        done
+    done
+    eval "$nullglob_was"
+}
+
+# dotfile_block DIALECT -> the rc block for sh (bash), zsh or csh, on stdout.
+# One renderer per dialect because the three differ exactly where it matters:
+# how an unmatched glob is kept from aborting the loop, and how ownership is
+# tested. The globs and the comment are shared.
+dotfile_block() {
+    local dialect="$1" globs line
+    # Wrapped to ~76 columns with continuations: this lands in someone's rc file,
+    # where one 600-column line would be unreadable.
+    globs=""
+    local col=0 item
+    local -a all
+    conf_array_globs all
+    for line in ${all[@]+"${all[@]}"}; do
+        dotfile_block_quote_ok "$line" || continue
+        item="\"\$HOME\"/$line"
+        if [ -z "$globs" ]; then
+            globs="$item"; col=${#item}
+        elif [ $((col + ${#item} + 1)) -gt 76 ]; then
+            globs="$globs \\
+            $item"; col=$((12 + ${#item}))
+        else
+            globs="$globs $item"; col=$((col + ${#item} + 1))
+        fi
+    done
+    if [ -z "$globs" ]; then
+        # Every family is empty: emit a block that does nothing, so re-running
+        # setup removes a previously written loop instead of leaving it behind.
+        printf '%s\n' "$DOTFILE_BEGIN"
+        printf '# No dotfile families are configured (DOTFILE_* in env.conf are all empty).\n'
+        printf '%s\n' "$DOTFILE_END"
+        return 0
+    fi
+    case "$dialect" in
+        csh) dotfile_block_csh "$globs" ;;
+        zsh) dotfile_block_zsh "$globs" ;;
+        *)   dotfile_block_sh  "$globs" ;;
+    esac
+}
+
+# A glob goes into shell source, so refuse anything that could end the quoting
+# or run a command. env.conf is parsed and never sourced; this keeps that true
+# for the file it generates.
+dotfile_block_quote_ok() {
+    case "$1" in
+        *'"'*|*"'"*|*'`'*|*'$'*|*';'*|*'&'*|*'|'*|*'('*|*')'*|*'<'*|*'>'*|*'\'*|*'#'*)
+            warn "dotfiles: ignoring glob '$1' from env.conf (it contains a shell metacharacter)"
+            return 1 ;;
+    esac
+    return 0
+}
+
+# dotfile_block_skip_pattern -> one `|`-joined shell pattern for every name the
+# block must not source: the exact names in DOTFILE_EXCLUDE and the suffixes in
+# DOTFILE_SKIP_SUFFIX. Without this the block would source ~/.alias.swp,
+# ~/.alias.bak-<timestamp> (backup() writes those) and ~/.env.host, which env.sh
+# already sources. dotfile_candidates applies the same two lists, so the report
+# and the block can never disagree.
+dotfile_block_skip_pattern() {
+    local out="" item
+    local -a names sfxs
+    conf_array DOTFILE_EXCLUDE names
+    conf_array DOTFILE_SKIP_SUFFIX sfxs
+    for item in ${names[@]+"${names[@]}"}; do
+        dotfile_block_quote_ok "$item" || continue
+        case "$item" in *'*'*|*'?'*|*'['*) continue ;; esac   # exact names only
+        out="$out|$item"
+    done
+    for item in ${sfxs[@]+"${sfxs[@]}"}; do
+        dotfile_block_quote_ok "$item" || continue
+        out="$out|*$item"
+    done
+    # backup() writes <file>.bak-<timestamp>, which no fixed suffix matches.
+    out="$out|*.bak-*"
+    printf '%s' "${out#|}"
+}
+
+dotfile_block_doc() {   # the comment every dialect carries, with $1 as the comment leader
+    local c="$1"
+    printf '%s Sources your own dotfile variants in $HOME: .alias, .aliases, .alias.local,\n' "$c"
+    printf '%s .company.alias, .exports, .functions, .path and the rest. GENERATED: the globs\n' "$c"
+    printf '%s come from DOTFILE_* in env.conf. Edit them there, then run\n' "$c"
+    printf '%s   setup-env.sh --only dotfiles\n' "$c"
+    printf '%s to rewrite this block. Anything you write between the markers is lost.\n' "$c"
+    printf '%s Order: the env.conf order, alphabetical within a glob, every .local last.\n' "$c"
+    printf '%s Skipped on purpose: not a regular file you own, or group- or world-writable,\n' "$c"
+    printf '%s which would otherwise run as you at every login. ENV_DOTFILES_OFF=1 skips the\n' "$c"
+    printf '%s lot for one shell; env-doctor lists what is sourced and what was skipped.\n' "$c"
+}
+
+dotfile_block_sh() {    # bash
+    local globs="$1"
+    printf '%s\n' "$DOTFILE_BEGIN"
+    dotfile_block_doc '#'
+    printf 'if [ -z "${ENV_DOTFILES_OFF:-}" ]; then\n'
+    printf '    _env_df_ng="$(shopt -p nullglob)"\n'
+    printf '    shopt -s nullglob\n'
+    printf '    for _env_df_pass in 1 2; do\n'
+    printf '        for _env_df in \\\n            %s; do\n' "$globs"
+    printf '            case "$_env_df" in\n'
+    printf '                *.local) [ "$_env_df_pass" = 2 ] || continue ;;\n'
+    printf '                *)       [ "$_env_df_pass" = 1 ] || continue ;;\n'
+    printf '            esac\n'
+    printf '            # Editor swap files, .bak-<timestamp> copies, encrypted files and the\n'
+    printf '            # rc files themselves: matched by a family glob, never meant to run.\n'
+    printf '            case "${_env_df##*/}" in %s) continue ;; esac\n' "$(dotfile_block_skip_pattern)"
+    printf '            [ -f "$_env_df" ] && [ -O "$_env_df" ] && [ -r "$_env_df" ] || continue\n'
+    printf '            [ -n "$(find "$_env_df" -maxdepth 0 \\( -perm -0020 -o -perm -0002 \\) 2>/dev/null)" ] && continue\n'
+    printf '            . "$_env_df"\n'
+    printf '        done\n'
+    printf '    done\n'
+    printf '    eval "$_env_df_ng"\n'
+    printf '    unset _env_df _env_df_pass _env_df_ng\n'
+    printf 'fi\n'
+    printf '%s\n' "$DOTFILE_END"
+}
+
+dotfile_block_zsh() {
+    local globs="$1"
+    printf '%s\n' "$DOTFILE_BEGIN"
+    dotfile_block_doc '#'
+    printf 'if [ -z "${ENV_DOTFILES_OFF:-}" ]; then\n'
+    printf '    # zsh aborts a loop on an unmatched glob (nomatch) instead of passing the\n'
+    printf '    # pattern through, so null_glob goes on here and back to its old state after.\n'
+    printf '    if [[ -o null_glob ]]; then _env_df_ng=1; else _env_df_ng=0; setopt null_glob; fi\n'
+    printf '    for _env_df_pass in 1 2; do\n'
+    printf '        for _env_df in \\\n            %s; do\n' "$globs"
+    printf '            case "$_env_df" in\n'
+    printf '                *.local) [ "$_env_df_pass" = 2 ] || continue ;;\n'
+    printf '                *)       [ "$_env_df_pass" = 1 ] || continue ;;\n'
+    printf '            esac\n'
+    printf '            # Editor swap files, .bak-<timestamp> copies, encrypted files and the\n'
+    printf '            # rc files themselves: matched by a family glob, never meant to run.\n'
+    printf '            case "${_env_df##*/}" in %s) continue ;; esac\n' "$(dotfile_block_skip_pattern)"
+    printf '            [ -f "$_env_df" ] && [ -O "$_env_df" ] && [ -r "$_env_df" ] || continue\n'
+    printf '            [ -n "$(find "$_env_df" -maxdepth 0 \\( -perm -0020 -o -perm -0002 \\) 2>/dev/null)" ] && continue\n'
+    printf '            source "$_env_df"\n'
+    printf '        done\n'
+    printf '    done\n'
+    printf '    [ "$_env_df_ng" = 1 ] || unsetopt null_glob\n'
+    printf '    unset _env_df _env_df_pass _env_df_ng\n'
+    printf 'fi\n'
+    printf '%s\n' "$DOTFILE_END"
+}
+
+dotfile_block_csh() {
+    local globs="$1" plain
+    # tcsh cannot quote a word inside `foreach`: the list is split on whitespace,
+    # and a glob has to stay unquoted to expand at all, so there is no spelling
+    # that survives a space. Hence "$HOME" here, unquoted, plus the guard below.
+    plain="$(printf '%s' "$globs" | sed 's/"\$HOME"/$HOME/g')"
+    printf '%s\n' "$DOTFILE_BEGIN"
+    dotfile_block_doc '#'
+    printf '# tcsh notes. It has no way to ask whether a file is group- or world-writable,\n'
+    printf '# so this block checks only "a regular file you own"; bash and zsh check both.\n'
+    printf '# And its `foreach` splits the list on spaces with no way to quote, so a $HOME\n'
+    printf '# (or a dotfile name) containing a space cannot be walked correctly. It sources\n'
+    printf '# nothing in that case rather than source the wrong path.\n'
+    printf 'if ( ! $?ENV_DOTFILES_OFF ) then\n'
+    printf 'if ( ! ( "$HOME" =~ "* *" ) ) then\n'
+    printf '    set _env_df_nm = $?nonomatch\n'
+    printf '    set nonomatch\n'
+    printf '    foreach _env_df_pass ( 1 2 )\n'
+    printf '        foreach _env_df ( \\\n            %s )\n' "$plain"
+    printf '            if ( ! -f "$_env_df" ) continue\n'
+    printf '            if ( "$_env_df" =~ *.local && $_env_df_pass != 2 ) continue\n'
+    printf '            if ( ! ( "$_env_df" =~ *.local ) && $_env_df_pass != 1 ) continue\n'
+    printf '            set _env_df_skip = 0\n'
+    printf '            foreach _env_df_pat ( %s )\n' "$(dotfile_block_skip_pattern | tr '|' ' ')"
+    printf '                if ( "$_env_df:t" =~ $_env_df_pat ) set _env_df_skip = 1\n'
+    printf '            end\n'
+    printf '            if ( $_env_df_skip ) continue\n'
+    printf '            if ( -o "$_env_df" && -r "$_env_df" ) source "$_env_df"\n'
+    printf '        end\n'
+    printf '    end\n'
+    printf '    if ( ! $_env_df_nm ) unset nonomatch\n'
+    printf '    if ( $?_env_df ) unset _env_df\n'
+    printf '    if ( $?_env_df_pass ) unset _env_df_pass\n'
+    printf '    if ( $?_env_df_pat ) unset _env_df_pat\n'
+    printf '    if ( $?_env_df_skip ) unset _env_df_skip\n'
+    printf '    unset _env_df_nm\n'
+    printf 'endif\n'
+    printf 'endif\n'
+    printf '%s\n' "$DOTFILE_END"
+}
+
+# upsert_block FILE BEGIN END [BEFORE]  -- body on stdin.
+# Replaces BEGIN..END in FILE when the markers are there; otherwise inserts the
+# body before the first line containing BEFORE (so an rc file's own
+# `.local` line stays last); otherwise appends. Idempotent, and it never leaves
+# FILE half-written: everything goes to a temp file that is moved into place.
+# Prints `added`, `updated` or `unchanged`.
+upsert_block() {
+    local file="$1" begin="$2" end="$3" before="${4:-}" body tmp rc
+    body="$(mktemp "${TMPDIR:-/tmp}/env-block.XXXXXX")" || return 1
+    cat > "$body"
+    [ -f "$file" ] || : > "$file"
+    tmp="$(mktemp "${TMPDIR:-/tmp}/env-block.XXXXXX")" || { rm -f "$body"; return 1; }
+    rc=$(awk -v begin="$begin" -v end="$end" -v before="$before" -v bodyf="$body" '
+        function emit() { while ((getline l < bodyf) > 0) print l; close(bodyf) }
+        BEGIN { state = "append" }
+        index($0, begin) == 1 && !done { inblock = 1; emit(); done = 1; state = "updated"; next }
+        inblock { if (index($0, end) == 1) inblock = 0; next }
+        !done && before != "" && index($0, before) { emit(); print ""; done = 1; state = "added"; print; next }
+        { print }
+        END {
+            if (!done) { if (NR > 0) print ""; emit(); state = "added" }
+            print state > "/dev/stderr"
+        }' "$file" > "$tmp" 2>"$tmp.state"; cat "$tmp.state")
+    if cmp -s "$file" "$tmp"; then rc=unchanged; else cat "$tmp" > "$file"; fi
+    rm -f "$body" "$tmp" "$tmp.state"
+    printf '%s' "$rc"
+}
+
 # copy_rc SRC DST LABEL  -> install a dotfile as a real COPY, not a symlink.
 # Never link an rc file: do_shell appends its "source env.sh" block to ~/.zshrc,
 # and appending through a symlink would edit the file inside the repo.
@@ -928,6 +1296,58 @@ do_cursor() {
     fi
 }
 
+# Write (or refresh) the block that sources your own dotfile variants into each
+# installed rc file. Separate from copy_rc on purpose: copy_rc refuses to replace
+# an rc file you have edited, and this block still has to reach that file.
+# Idempotent -- upsert_block replaces its own markers -- so re-running is free.
+do_dotfile_include() {
+    local rcs rc dialect before state found=0 n_src=0 n_skip=0 line st path
+    # rc file : dialect : the line this block must stay in front of, so the rc's
+    # own ".local" source line keeps the last word.
+    rcs="$HOME/.zshrc|zsh|.zshrc.local
+$HOME/.bashrc|sh|.bashrc.local
+$HOME/.cshrc|csh|.cshrc.local"
+
+    while IFS='|' read -r rc dialect before; do
+        [ -n "$rc" ] || continue
+        [ -f "$rc" ] || continue
+        found=1
+        state="$(dotfile_block "$dialect" | upsert_block "$rc" "$DOTFILE_BEGIN" "$DOTFILE_END" "$before")"
+        case "$state" in
+            added)     ok "Added the dotfile-variant block to $rc"; setup_log "DOTFILES added include block to $rc" ;;
+            updated)   ok "Refreshed the dotfile-variant block in $rc"; setup_log "DOTFILES refreshed include block in $rc" ;;
+            unchanged) ok "$rc already has the current dotfile-variant block" ;;
+            *)         warn "Could not write the dotfile-variant block to $rc" ;;
+        esac
+    done <<EOF
+$rcs
+EOF
+
+    if [ "$found" -eq 0 ]; then
+        info "No ~/.zshrc, ~/.bashrc or ~/.cshrc to add the dotfile-variant block to."
+        return 0
+    fi
+
+    # Say what those globs actually match on this machine, so the block is never
+    # a promise the user has to go and verify.
+    while IFS='|' read -r st path; do
+        [ -n "$st" ] || continue
+        case "$st" in
+            source)  n_src=$((n_src + 1)) ;;
+            debris)  ;;
+            skip:*)  n_skip=$((n_skip + 1)); warn "Not sourced: ${path/#$HOME/~} (${st#skip:})" ;;
+        esac
+    done <<EOF
+$(dotfile_candidates)
+EOF
+    if [ "$n_src" -gt 0 ]; then
+        ok "$n_src dotfile variant(s) will be sourced; env-doctor lists them"
+    else
+        info "No dotfile variants in $HOME yet. Create ~/.alias (or ~/.exports, ~/.functions ...) and it is picked up."
+    fi
+    [ "$n_skip" -eq 0 ] || info "Patterns live in DOTFILE_* in $ENV_DIR/env.conf; re-run --only dotfiles after editing them."
+}
+
 do_dotfiles() {
     step "Dotfiles (shell rc, vim, git)"
     need_checkout || return 0
@@ -937,6 +1357,8 @@ do_dotfiles() {
     copy_rc "$ENV_DIR/dotfiles/zshrc"  "$HOME/.zshrc"  "zshrc"
     copy_rc "$ENV_DIR/dotfiles/bashrc" "$HOME/.bashrc" "bashrc"
     copy_rc "$ENV_DIR/dotfiles/cshrc"  "$HOME/.cshrc"  "cshrc (tcsh)"
+
+    do_dotfile_include
 
     # vimrc: only when you have none. Linked, so edits in the repo apply everywhere.
     local VIMRC="$HOME/.vimrc"

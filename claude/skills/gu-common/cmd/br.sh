@@ -1,5 +1,5 @@
 # shellcheck shell=bash  # sourced by bin/gu, so no shebang of its own
-#: br list|switch|create|delete [repo] [--repo R] - branch inventory, and safe switch/create/delete
+#: br [--list|--switch|--create|--delete] [repo] [--repo R] - branch inventory, and safe switch/create/delete (the verbs also work positionally)
 # The repo is a folder name under $WORK, a path, or omitted for the repo you are in.
 # --repo R says the same thing; in THIS command --repo is a LOCAL repo, while in
 # gu pr|prs|ci|threads --repo is a GitHub owner/name (it mirrors gh's own flag).
@@ -490,12 +490,9 @@ br_delete() {
 }
 
 main() {
-  local sub="${1:-list}"
-  case "$sub" in
-    list|switch|create|delete) [ $# -gt 0 ] && shift ;;
-    *) sub=list ;;
-  esac
-  case "$sub" in
+  gu_subcmd list "list switch create delete" "$@"
+  set -- ${GU_SUBARGS[@]+"${GU_SUBARGS[@]}"}
+  case "$GU_SUB" in
     list) br_list "$@" ;;
     switch) br_switch "$@" ;;
     create) br_create "$@" ;;

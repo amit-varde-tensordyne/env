@@ -43,7 +43,7 @@ In Claude Code, `/gu-fork-sync` (in any repo that is a GitHub fork, not only thi
 
 | You want to | It does |
 |---|---|
-| See what changed | `gu fork status`: commits in the original that your fork lacks, your commits the original lacks, and files changed on both sides |
+| See what changed | `gu fork --status`: commits in the original that your fork lacks, your commits the original lacks, and files changed on both sides |
 | Pull the original's changes into your fork | Asks merge or rebase every time, makes a `sync/upstream-<date>` branch in a worktree, walks through conflicts one file at a time, opens a PR into your fork, and after CI lands it as a fast-forward so the original's commits keep their SHAs |
 | Send your changes to the original | You pick commits; it cherry-picks them onto the original's `main` in a `send/<name>` branch, checks the original's README, pushes to your fork and opens a PR on the original |
 | (The original's owner) take changes from forks | Lists every fork with its new commits, cherry-picks the ones you pick (authors kept) onto a `take/<name>` branch and opens a PR |
@@ -76,11 +76,11 @@ sending back. Keep a change you mean to send back in its own commit.
 `gu fork` is the command half of the skill (`gu help`):
 
 ```bash
-gu fork status
-gu fork wire            # add `upstream` (from GitHub's parent link), disable pushing to it
-gu fork pull --merge    # sync/upstream-<date> worktree branch; then push it and open a PR
-gu fork land <branch>   # fast-forward your fork's main to the reviewed branch
-gu fork send --name send/fix-x <sha>...
-gu fork forks --fetch   # the original's owner: what each fork has
-gu fork take --name take/alice-fix-x <sha>...
+gu fork --status
+gu fork --wire            # add `upstream` (from GitHub's parent link), disable pushing to it
+gu fork --pull --merge    # sync/upstream-<date> worktree branch; then push it and open a PR
+gu fork --land <branch>   # fast-forward your fork's main to the reviewed branch
+gu fork --send --name send/fix-x <sha>...
+gu fork --forks --fetch   # the original's owner: what each fork has
+gu fork --take --name take/alice-fix-x <sha>...
 ```

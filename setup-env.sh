@@ -21,6 +21,17 @@
 #   dotfiles   Installs the portable ~/.zshrc, ~/.bashrc and ~/.cshrc as copies
 #              (each sources its own ~/.<name>.local last, which is where
 #              employer and machine settings go and is never committed).
+#              Writes a marked block into each of those rc files that sources
+#              your OWN dotfile variants in $HOME -- ~/.alias, ~/.aliases,
+#              ~/.alias.local, ~/.aliases.work, ~/.company.alias, ~/.exports,
+#              ~/.functions, ~/.path and so on -- from the DOTFILE_* globs in
+#              env.conf. The block is rewritten in place on every run, so
+#              editing those globs and re-running is how you change the list;
+#              it is added even to an rc file you have customized, which a
+#              plain copy would refuse to touch. Only a regular file you own is
+#              sourced, never one that is group- or world-writable; env-doctor
+#              lists what matched and what was skipped. ENV_DOTFILES_OFF=1
+#              turns the lot off for one shell.
 #              Optionally links ~/.vimrc and, when you have no ~/.gitconfig,
 #              creates one from dotfiles/gitconfig.template (never changes an
 #              existing one). Runs before `shell`, which appends to ~/.zshrc
@@ -87,7 +98,8 @@
 #   --list-steps     Print the step names and exit
 #   -h, --help       Show this help
 #
-# Environment overrides: ENV_DIR, ENV_REPO (owner/name), ENV_BRANCH, WORK (default
+# Environment overrides: ENV_DOTFILES_OFF=1 (in a shell: skip the dotfile-variant
+# block for that shell only), ENV_DIR, ENV_REPO (owner/name), ENV_BRANCH, WORK (default
 # for the WORK question), ENV_JUST_CLONED=1 (set by bootstrap.sh: skip the pull),
 # ENV_UPSTREAM (owner/name of the original, set by bootstrap.sh after forking),
 # SETUP_ENV_LOG (default ~/.setup-env.log), SETUP_ENV_MANIFEST (default ~/.setup-env.manifest),

@@ -1,12 +1,16 @@
 ---
 name: gu-pr-create
 description: Turn local changes into a GitHub pull request - branch, stage, commit, push and open a (draft) PR with a title and body following the repo's template. Use for "open a PR", "create a pull request", "push this up for review", "make a draft PR", "commit and PR this".
-argument-hint: "[base-branch]"
+argument-hint: "[repo] [--base BRANCH] [--ready]"
 ---
 
 # Create a PR
 
 Follow `~/.claude/skills/gu-common/CONVENTIONS.md`. `gu` = `bash ~/.claude/skills/gu-common/bin/gu`.
+
+`--base BRANCH` sets the base and `--ready` opens it ready for review instead of as a draft; a bare
+argument that names a branch is still taken as the base. One repo at a time: there is no
+`/gu-pr-create-all`, since a PR belongs to one repo.
 
 1. **Facts:** `gu ctx`. If `pr:` already shows an open PR, this is an update: push to it (/gu-push or /gu-pr-feedback).
    A submodule change is its own PR in the submodule's repo, followed by a bump PR in the parent.
@@ -18,7 +22,7 @@ Follow `~/.claude/skills/gu-common/CONVENTIONS.md`. `gu` = `bash ~/.claude/skill
 | `ON DEFAULT` | `Create <type>/<topic>` (suggest a name) · `Different name` · `Cancel` |
 | ctx shows `worktree: <name>` (any linked worktree) | Title: `<name>` (exactly the worktree name, so the PR, branch and folder match) · `<drafted title>` · `Edit` |
 | Base unclear (stacked or release work) | `<default>` · `<parent branch>` · `<release branch>` |
-| Ready to publish | `Push and open a draft PR` · `Push and open ready for review` · `Commit only` |
+| Ready to publish | `Push and open a draft PR` · `Push and open ready for review` (what `--ready` picks) · `Commit only` |
 | `templates:` has CODEOWNERS, or the user named people | `No reviewers yet` (drafts) · `Request CODEOWNERS` · `Name reviewers` |
 
 4. **Body:** fill the repo template (`templates:` in ctx) without dropping its required checklists.

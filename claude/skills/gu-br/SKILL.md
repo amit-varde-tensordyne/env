@@ -1,18 +1,20 @@
 ---
 name: gu-br
 description: Manage branches in a repo - list them by what can safely go, switch to one (creating a local tracking branch for a remote-only branch), create one from the default branch, and delete merged, squash-merged or gone branches locally and on the remote. Use for "/gu-br", "switch branch", "checkout the X branch", "create a branch", "new branch", "delete this branch", "delete merged branches", "clean up old branches", "prune gone branches", "which branches can I delete", "what branches do I have".
-argument-hint: "[list|switch|create|delete] [branch] [repo]"
+argument-hint: "[repo] [--list|--switch|--create|--delete] [branch]"
 ---
 
 # Branches
 
 Follow `~/.claude/skills/gu-common/CONVENTIONS.md`. `gu` = `bash ~/.claude/skills/gu-common/bin/gu`.
-With a bare `/gu-br`, ask first: `List` · `Switch` · `Create` · `Delete`.
-Branches inside a worktree are `/gu-worktree`; this skill works in a repo's own checkout.
+With a bare `/gu-br`, ask first: `List` · `Switch` · `Create` · `Delete` (also `--list`,
+`--switch`, `--create`, `--delete`). Branches inside a worktree are `/gu-worktree`; this skill works
+in a repo's own checkout. One repo at a time: listing or deleting across every repo under `$WORK` is
+`/gu-br-all`.
 
 ## List
 
-`gu br list [repo] --all` (`gu branches` is the same command under its older name).
+`gu br --list [repo] --all` (`gu branches` is the same command under its older name).
 Summarize by kind in a few lines; don't paste the rows. What the kinds mean:
 
 | Kind | Meaning |
@@ -29,7 +31,7 @@ since it decides what `switch` and `delete` can do.
 
 ## Switch
 
-`gu br switch <branch> [repo]`. Uncommitted changes come along, as `git switch` does, so
+`gu br --switch <branch> [repo]`. Uncommitted changes come along, as `git switch` does, so
 there is nothing to ask about — relay the `note:` line. A remote-only branch becomes a local
 branch tracking it; say so.
 
@@ -50,18 +52,18 @@ Ask the name only when the user didn't give one: three candidates in the repo's 
 worktree` (hand off to `/gu-worktree add`; recommend this when the tree is dirty or the
 user is mid-task) · `Just the branch, stay here` (`--no-switch`).
 
-`gu br create <branch> [repo] [--from REF]` starts from `origin/<default>` and does not
+`gu br --create <branch> [repo] [--from REF]` starts from `origin/<default>` and does not
 push, so say the branch is local only. Pushing is a separate yes → `/gu-push`.
 `claude/*` is refused: Claude Code desktop sessions own that namespace. Only pass
 `--claude` if the user asks for that name after hearing why.
 
 ## Delete
 
-`gu br list [repo]` first, then ask the scope: `Local only` · `Local and the remote` ·
+`gu br --list [repo]` first, then ask the scope: `Local only` · `Local and the remote` ·
 `Just list them`. Then which ones (multiSelect, `LOCAL_MERGED` and `LOCAL_GONE` first).
 Never pre-select `LOCAL_UNPUSHED`, and show `git log <default>..<branch>` before it.
 
-`gu br delete <branch>... [repo]`, plus `--remote --yes` for the remote half. It deletes a
+`gu br --delete <branch>... [repo]`, plus `--remote --yes` for the remote half. It deletes a
 branch only when the work is provably in the default branch, and keeps the rest:
 
 - `kept|<b>|unmerged|N commit(s) not in <base>` — relay it with the commits. `--force` only

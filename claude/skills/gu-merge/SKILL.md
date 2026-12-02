@@ -1,7 +1,7 @@
 ---
 name: gu-merge
 description: Interactively merge a pull request (or a branch without one) into main - lists open PRs and unmerged branches, checks draft, CI, reviews, conflicts and behind-ness, always checks the README, surfaces every decision with a recommendation, then merges and cleans up branches. Use for "/gu-merge", "merge my PR", "land PR 12", "which PRs can I merge", "squash and merge".
-argument-hint: "[pr-number | branch]"
+argument-hint: "[pr-number | branch] [repo]"
 ---
 
 # Merge a PR
@@ -10,7 +10,7 @@ Follow `~/.claude/skills/gu-common/CONVENTIONS.md`. `gu` = `bash ~/.claude/skill
 Merging is outward-facing: always get an explicit yes on the final summary.
 
 ## 1. Inventory (skip if an argument names the PR)
-Run `gu prs repo` and `gu br list --base <default>`. Show open PRs (CI pass/fail/pending with the failing names,
+Run `gu prs --here` and `gu br --list --base <default>`. Show open PRs (CI pass/fail/pending with the failing names,
 review, mergeable) and REMOTE_UNMERGED branches with no PR. If nothing is ready, say so and stop.
 Ask which one: up to 3 PRs ranked ready-first, plus `A branch without a PR`.
 - **A branch without a PR:** run `gu readme origin/<base>...origin/<branch>`, then ask
@@ -43,10 +43,10 @@ Show the summary (`#n title head->base | method | CI | review | README | branch`
 and go back to that one decision.
 
 ## 4. Clean up
-**Worktree.** Run `gu worktree list <repo> --fetch --gh`. If a worktree has the merged head branch, ask
-`Remove the worktree and its branch` (`gu worktree remove <path> --delete-branch`) · `Keep it`. If this session
+**Worktree.** Run `gu worktree --list <repo> --fetch --gh`. If a worktree has the merged head branch, ask
+`Remove the worktree and its branch` (`gu worktree --remove <path> --delete-branch`) · `Keep it`. If this session
 runs inside that worktree, don't remove it: say to run `/gu-worktree` → `Clean up` from another folder. A `kept:` line
 means the branch has work the PR did not; relay it.
 
-**Main checkout.** `git switch <base> && git pull --ff-only` if the merged branch was checked out there. Run `gu br list` and offer to delete (`/gu-br`)
+**Main checkout.** `git switch <base> && git pull --ff-only` if the merged branch was checked out there. Run `gu br --list` and offer to delete (`/gu-br`)
 the other LOCAL_MERGED branches (`git branch -d`). Report the merge commit, the URL and deleted branches, and name the next ready PR.

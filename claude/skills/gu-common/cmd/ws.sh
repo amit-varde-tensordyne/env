@@ -1,8 +1,9 @@
 # shellcheck shell=bash  # sourced by bin/gu, so no shebang of its own
-#: ws [--fetch] [--all] [--plan] [repo...] - status table of every repo under $WORK + submodules; --plan adds the update bucket
+#: ws [repo...] [--all-repos] [--fetch] [--all] [--plan] - status table: the current repo, the named ones, or every repo under $WORK; --plan adds the update bucket
 # Read-only (fetch only touches remote-tracking refs). Rows: repo|branch|upstream|behind/ahead|default|
 # default_behind/ahead|dirty|untracked|stash|op|last commit|notes[|bucket]. Submodule rows are indented and
 # shown only when they need attention, unless --all.
+# --all (every submodule) and --all-repos (every repo under $WORK) are different flags on purpose.
 # Buckets (--plan): LOCKED BLOCKED CURRENT FF DEFAULT DECIDE - see gu-update/SKILL.md.
 
 sub_rows() {   # stdin: submodules() output; $1 all -> indented rows (flagged ones, or all)
@@ -26,12 +27,17 @@ sub_rows() {   # stdin: submodules() output; $1 all -> indented rows (flagged on
 }
 
 main() {
-  local fetch=0 all=0 plan=0 names=() r
+  local fetch=0 all=0 plan=0 scope="" names=() r
   while [ $# -gt 0 ]; do
-    case "$1" in --fetch) fetch=1 ;; --all) all=1 ;; --plan) plan=1 ;; -*) die "ws: unknown option $1" ;; *) names+=("$1") ;; esac
+    case "$1" in
+      --fetch) fetch=1 ;; --all) all=1 ;; --plan) plan=1 ;;
+      --all-repos) scope=--all-repos ;;
+      -*) die "ws: unknown option $1" ;;
+      *) names+=("$1") ;;
+    esac
     shift
   done
-  repos_from_args ${names[@]+"${names[@]}"}
+  repos_from_args ${scope:+"$scope"} ${names[@]+"${names[@]}"}
   local repos=(${REPOS[@]+"${REPOS[@]}"})
   [ ${#repos[@]} -gt 0 ] || die "no git repos under $GU_WORK"
 

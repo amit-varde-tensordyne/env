@@ -73,14 +73,14 @@ in non-interactive shells). Use `-y` when the caller already confirmed.
 | `env-check-ld-library-path` | `env-check-path --var LD_LIBRARY_PATH` |
 | `fu-unix2dos` | `fu-dos2unix --to-dos` |
 | `gu-update-all` | `gu-update --all` |
-| `gu-<command>`, `gu-<skill>` | One alias per `gu` command (`gu-ws`, `gu-ctx`, `gu-prs`, `gu-pr`, `gu-ci`, `gu-threads`, `gu-br`, `gu-branches`, `gu-lock`, `gu-unlock`, `gu-locks`, `gu-readme`, `gu-release`, `gu-auth`, `gu-worktree`) and per skill (`gu-status`, `gu-pr-status`, `gu-pr-review`, `gu-merge`, `gu-actions`, `gu-repo`). See [gu](gu.md) |
-| `wt` | `gu worktree` (any subcommand: `wt list`, `wt add`, …). `wt list` groups worktrees by repo with PR and status. See [Worktree flow](worktree-flow.md) |
-| `wt-list` | `gu worktree list --fetch --gh`: every worktree, with `merged` / `merged(#n)` notes |
-| `wt-add` | `gu worktree add`: `wt-add <repo> <branch> [--name <name>]`, or `wt-add <repo> --pr <n>` |
-| `wt-mv` | `gu worktree move`: `wt-mv <path> <new-name> [--branch]` |
-| `wt-rm` | `gu worktree remove --delete-branch`: removes a clean worktree, and its branch only if merged |
-| `wt-cleanup` | `gu worktree cleanup`: lists worktrees that are safe to delete (clean and merged, or folder already gone), then asks: remove all, select one by one, or none. `--apply` removes them all without asking; `-n` only lists |
-| `wt-reset` | `gu worktree reset`: plan moving stray worktrees into `<repo>/.claude/worktrees`; add `--apply` to move (`--all` includes Cursor's). See [Worktree flow](worktree-flow.md#gather-stray-worktrees) |
+| `gu-<command>`, `gu-<skill>`, `gu-<skill>-all` | One alias per `gu` command (`gu-ws`, `gu-ctx`, `gu-prs`, `gu-pr`, `gu-ci`, `gu-threads`, `gu-br`, `gu-branches`, `gu-lock`, `gu-unlock`, `gu-locks`, `gu-readme`, `gu-release`, `gu-auth`, `gu-worktree`), one per skill (`gu-status`, `gu-pr-status`, `gu-pr-review`, `gu-merge`, `gu-actions`, `gu-repo`), and one per `-all` sweep over every repo under `$WORK` (`gu-status-all`, `gu-update-all`, `gu-lock-all`, `gu-unlock-all`, `gu-locks-all`, `gu-worktree-all`, `gu-pr-status-all`). See [gu](gu.md) |
+| `wt` | `gu worktree` (any subcommand: `wt --list`, `wt add`, …). `wt --list` groups worktrees by repo with PR and status. See [Worktree flow](worktree-flow.md) |
+| `wt-list` | `gu worktree --list --fetch --gh`: this repo's worktrees, with `merged` / `merged(#n)` notes (add `--all-repos`, or `gu-worktree-all`, for every repo) |
+| `wt-add` | `gu worktree --add`: `wt-add <repo> <branch> [--name <name>]`, or `wt-add <repo> --pr <n>` |
+| `wt-mv` | `gu worktree --move`: `wt-mv <path> <new-name> [--branch]` |
+| `wt-rm` | `gu worktree --remove --delete-branch`: removes a clean worktree, and its branch only if merged |
+| `wt-cleanup` | `gu worktree --cleanup`: lists worktrees that are safe to delete (clean and merged, or folder already gone), then asks: remove all, select one by one, or none. `--apply` removes them all without asking; `-n` only lists |
+| `wt-reset` | `gu worktree --reset`: plan moving stray worktrees into `<repo>/.claude/worktrees`; add `--apply` to move (`--all` includes Cursor's). See [Worktree flow](worktree-flow.md#gather-stray-worktrees) |
 | `cleanup` | Delete `.DS_Store` files below `.` |
 | `clean-temp-files` | Delete `*~ *.swp *.bak *.tmp ...` in `.` |
 | `pyclean` / `pipclean` / `brewclean` | Clear `__pycache__` / pip cache / Homebrew cache |

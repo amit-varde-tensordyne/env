@@ -1,7 +1,7 @@
 ---
 name: gu-push
 description: Commit current changes and push them to the right branch safely - avoids protected/default branches, syncs a behind or diverged branch, handles submodules and forks, checks the README when pushing to main. Use for "/gu-push", "commit and push", "push this", "push my changes", "sync my branch".
-argument-hint: "[commit message | target-branch]"
+argument-hint: "[repo] [--message TEXT] [--branch NAME]"
 ---
 
 # Commit and push
@@ -11,11 +11,12 @@ Follow `~/.claude/skills/gu-common/CONVENTIONS.md`. `gu` = `bash ~/.claude/skill
 ## 1. Facts
 `gu ctx [repo]` covers the branch, upstream, behind/ahead, changed files, unpushed
 commits, submodules, PR, protection, guides and commit style. Several repos changed?
-Run it per repo and ask which repo first (submodules before their parent).
+That is /gu-push-all, which walks them one at a time (submodules before their parent).
 `upstream: GONE` or `LOCKED` -> stop and say why.
 
-An argument that looks like a branch name (no spaces, `type/topic`) is the target
-branch. Otherwise it's the commit message.
+`--message TEXT` is the commit message and `--branch NAME` the target branch. A bare
+argument that looks like a branch name (no spaces, `type/topic`) is still taken as the
+branch and anything else as the message, so an older habit keeps working.
 
 ## 2. Decisions (ask only those that apply)
 | When | Options (recommended first) |

@@ -1,7 +1,7 @@
 ---
 name: gu-release
 description: Cut and manage GitHub releases and tags - suggest the next version, draft grouped release notes from what merged since the last tag, create a (draft) release and tag, upload assets, publish, list, download, edit or delete releases. Use for "cut a release", "tag v1.2.0", "write release notes", "what changed since the last release", "publish the release".
-argument-hint: "[version]"
+argument-hint: "[version] [repo] [--target BRANCH]"
 ---
 
 # Releases
