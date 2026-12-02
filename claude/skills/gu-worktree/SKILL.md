@@ -51,7 +51,7 @@ Pass the choice as `--name`. Omit `--name` when it equals the branch.
   this same name question) or `--detach`.
 - Pull request: `gu worktree --add <repo> --pr <n> [--name <name>]`.
 
-**Submodules.** If the repo has `.gitmodules`, ask: `Init submodules` (recommended for pyxis and rock) · `Skip`.
+**Submodules.** If the repo has `.gitmodules`, ask: `Init submodules` · `Skip`.
 Pass `--submodules` only after a yes.
 
 **After.** Print the path. Ask: `Open in Cursor` (`cursor-ide <path>`) · `Open in VS Code` (`code <path>`) · `Leave it`.

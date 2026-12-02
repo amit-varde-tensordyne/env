@@ -52,8 +52,9 @@ Every option is a `--long-flag`, and so is every verb: `gu br --switch main`, `g
   - `NO_COLOR=1` or `GU_COLOR=never` turns color off; `GU_COLOR=always`
     forces it on, even through a pipe.
   - `GU_STATUS=1` adds `git status` for the repos a command touched. It's off by default.
-- **Repo arguments:** a folder name under `$WORK` (`rock`), a path, or nothing for
-  the repo you're in. `--all-repos` is every repo under `$WORK` (see Scope and options).
+- **Repo arguments:** a folder name under `$WORK` (`my-repo-1`), a path, or
+  nothing for the repo you're in. `--all-repos` is every repo under `$WORK`
+  (see Scope and options).
 
 ## Commands
 
@@ -115,7 +116,7 @@ gu-status
 ```
 
 ```bash
-gu-ctx rock
+gu-ctx my-repo-1
 ```
 
 ```bash
@@ -131,7 +132,7 @@ gu-ci 12
 ```
 
 ```bash
-gu-lock pyxis --reason "tapeout freeze"
+gu-lock my-repo-2 --reason "tapeout freeze"
 ```
 
 ```bash

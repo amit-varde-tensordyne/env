@@ -1,6 +1,6 @@
 ---
 name: gu-update
-description: Safely update git repos under ~/work - the current repo, named repos, or all of them (--all, or /gu-update-all) - fetches, fast-forwards repos that are behind and not ahead (including a worktree whose local files already match the incoming commit) in one confirmed batch, then walks through real local edits, diverged, detached, gone-upstream or conflicting repos one at a time. Never forces, resets, discards real local edits, or pushes. Use for "/gu-update", "update this repo", "pull rock", "update all my repos", "pull everything", "sync all repos".
+description: Safely update git repos under ~/work - the current repo, named repos, or all of them (--all, or /gu-update-all) - fetches, fast-forwards repos that are behind and not ahead (including a worktree whose local files already match the incoming commit) in one confirmed batch, then walks through real local edits, diverged, detached, gone-upstream or conflicting repos one at a time. Never forces, resets, discards real local edits, or pushes. Use for "/gu-update", "update this repo", "pull a repo", "update all my repos", "pull everything", "sync all repos".
 argument-hint: "[repo ...] [--dry-run]"
 ---
 
