@@ -150,9 +150,15 @@ fresh() {
   local s="$1" at="$2" d
   d="$WORK/$3"
   rm -rf "$d"
-  git clone -q --recursive "file://$T/origin/$s/top.git" "$d" >/dev/null 2>&1
-  git -C "$d" reset -q --hard "$at"
-  git -C "$d" submodule update -q --init --recursive
+  # The clone's stderr is KEPT, not discarded. A fixture that cannot build is
+  # the one failure mode where every check below says nothing useful, so the
+  # message git prints here is the whole diagnosis -- and it used to go to
+  # /dev/null, which is why "the three-deep clone has its submodules: FAIL"
+  # stood alone for as long as it did. The probe check prints this file.
+  : > "$T/fixture.err"
+  git clone -q --recursive "file://$T/origin/$s/top.git" "$d" >/dev/null 2>>"$T/fixture.err"
+  git -C "$d" reset -q --hard "$at" 2>>"$T/fixture.err"
+  git -C "$d" submodule update -q --init --recursive 2>>"$T/fixture.err"
   printf '%s' "$d"
 }
 
@@ -163,9 +169,15 @@ build_set flat 0
 FLAT_C1=$C1 FLAT_S1=$S1 FLAT_N1=$N1 FLAT_N2=$N2
 
 C=$(fresh chain "$CHAIN_C1" probe)
+# The detail is the fixture's own stderr plus the git version, not a guess. The
+# hint that used to sit here named git 2.31 and GIT_CONFIG_COUNT, and when this
+# check did fail -- on a stock runner, where the bare origins' HEAD dangled --
+# it was wrong on both counts and sent the next person looking at git versions
+# while the real message, "unable to checkout submodule", was being discarded
+# in fresh() above. Whatever goes wrong with the fixture, this prints it.
 check "the three-deep clone has its submodules" \
   "$([ -e "$C/sub/.git" ] && [ -e "$C/sub/nested/.git" ] && echo 0 || echo 1)" \
-  "file:// submodules need git 2.31+ for GIT_CONFIG_COUNT and protocol.file.allow"
+  "(git $(git --version | awk '{print $3}'): $(tr '\n' ' ' < "$T/fixture.err"))"
 check "it starts one commit behind" "$(is "$(git -C "$C" rev-list --count 'HEAD..@{u}')" 1)"
 if [ "$fail" -ne 0 ]; then
   echo; echo "passed: $pass   failed: $fail"; exit 1
