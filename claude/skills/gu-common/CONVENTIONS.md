@@ -26,7 +26,10 @@ asks for one of those across repos, say so and offer to loop it per repo instead
 still work and always will, so don't "fix" a user who types one. `--all-repos` is the scope flag
 above; plain `--all` is per-command and means something else (every submodule in `ws`, every
 branch kind in `br --list`, resolved threads too in `threads`, Cursor's worktrees too in
-`worktree --reset`). Never invent a short flag; `gu help` is the list.
+`worktree --reset`). Never invent a short flag; `gu help` is the list. There is exactly one
+sanctioned alias, `-r` = `--recursive` on `update`, which takes a submodule depth (`0` none, `N`
+levels, `-1` every level, also spelled `--depth=<n>`); `--recursive` is the spelling every doc
+uses, and any further short flag needs this line changed first.
 
 **Questions.** Use AskUserQuestion: 2-4 options, the recommended one first with
 ` (Recommended)`, and each description saying what happens and why (from the `gu` facts).
