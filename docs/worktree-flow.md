@@ -11,7 +11,7 @@ sections for Claude Code, Cursor and VS Code users.
 ## The idea: one name for folder, branch and PR
 
 ```text
-<repo>/.claude/worktrees/<name>    the folder   (e.g. ~/work/rock/.claude/worktrees/login-fix)
+<repo>/.claude/worktrees/<name>    the folder   (e.g. ~/work/my-repo-1/.claude/worktrees/login-fix)
 <name>                             the branch   (login-fix)
 <name>                             the PR title (login-fix)
 ```
@@ -85,8 +85,9 @@ terminal (`gu` is on your `PATH`):
 In your shell, the same commands have short aliases: `wt` (`gu worktree`), `wt-list`
 (`list --fetch --gh`), `wt-add`, `wt-mv`, `wt-rm` (`remove --delete-branch`), `wt-cleanup` and `wt-reset`.
 
-`add` also takes `--submodules` (needed for `pyxis` and `rock`), `--from <ref>`
-(another start point) and `--detach` (read-only; works on a locked repo).
+`add` also takes `--submodules` (needed when the repo has submodules),
+`--from <ref>` (another start point) and `--detach` (read-only; works on
+a locked repo).
 
 ### What `wt --list` shows
 
@@ -168,10 +169,10 @@ folder.
 This covers the CLI, the desktop app's Code tab and the VS Code extension. They
 all read the skills in `~/.claude/skills`.
 
-1. **Create.** `/gu-worktree` → `Add` (or "make a worktree in rock for the login
-   fix"). Claude asks for the name first. It offers three free names and a
-   `Write in` choice, and each option shows the full folder path. For `pyxis` and
-   `rock` it asks whether to initialise submodules.
+1. **Create.** `/gu-worktree` → `Add` (or "make a worktree in my-repo-1 for the
+   login fix"). Claude asks for the name first. It offers three free names and a
+   `Write in` choice, and each option shows the full folder path. If the repo has
+   submodules it asks whether to initialise them.
 2. **Rename (optional).** Before any push, `/gu-worktree` → `Rename` can rename
    the folder, and the branch with it. Once the branch is pushed, only the
    folder can be renamed, because a local branch rename would split the branch
@@ -194,7 +195,7 @@ all read the skills in `~/.claude/skills`.
 **Under the sandbox.** Claude's command sandbox can block writes to another
 repo's `.git` (so `git worktree add/move/remove` fail) and blocks opening apps.
 When that happens Claude prints the exact command. Run it with `!` in the message
-box, for example `! gu worktree --add rock login-fix`.
+box, for example `! gu worktree --add my-repo-1 login-fix`.
 
 **Desktop app session worktrees.** The Claude desktop app puts each session's
 worktree in the same folder, `<repo>/.claude/worktrees/<name>`, on a branch
@@ -210,11 +211,11 @@ Cursor also reads `~/.claude/skills`, so in Cursor's agent chat the same
 above. From a terminal:
 
 ```bash
-gu worktree --add rock login-fix --submodules
+gu worktree --add my-repo-1 login-fix --submodules
 ```
 
 ```bash
-cursor ~/work/rock/.claude/worktrees/login-fix
+cursor ~/work/my-repo-1/.claude/worktrees/login-fix
 ```
 
 - `cursor` is `cursor-ide`: it opens the folder in IDE mode (see [Cursor](cursor.md)).
@@ -224,11 +225,11 @@ cursor ~/work/rock/.claude/worktrees/login-fix
 - After the merge, close the window first, then:
 
 ```bash
-gu worktree --list rock --fetch --gh
+gu worktree --list my-repo-1 --fetch --gh
 ```
 
 ```bash
-gu worktree --remove ~/work/rock/.claude/worktrees/login-fix --delete-branch
+gu worktree --remove ~/work/my-repo-1/.claude/worktrees/login-fix --delete-branch
 ```
 
 ## VS Code users
@@ -237,11 +238,11 @@ With the Claude Code extension for VS Code, the skills work as in the Claude
 Code steps. Without it, use the integrated terminal:
 
 ```bash
-gu worktree --add rock login-fix --submodules
+gu worktree --add my-repo-1 login-fix --submodules
 ```
 
 ```bash
-code ~/work/rock/.claude/worktrees/login-fix
+code ~/work/my-repo-1/.claude/worktrees/login-fix
 ```
 
 - `code` opens the folder in VS Code. On macOS it's an alias for the app (see

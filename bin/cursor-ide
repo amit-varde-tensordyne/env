@@ -58,10 +58,10 @@
 #   2 - sqlite3 or Cursor not found
 #
 # USAGE:
-#   cursor-ide                       # open Cursor (IDE mode)
-#   cursor-ide ~/work/env            # open a folder
-#   cursor-ide --check               # which mode will Cursor start in?
-#   cursor-ide --restart ~/work/rock # fix a running Cursor, then open
+#   cursor-ide                            # open Cursor (IDE mode)
+#   cursor-ide ~/work/env                 # open a folder
+#   cursor-ide --check                    # which mode will Cursor start in?
+#   cursor-ide --restart ~/work/my-repo-1 # fix a running Cursor, then open
 #   cursor-ide -h | --help
 #
 # =============================================================================

@@ -43,11 +43,11 @@
 #   GU_STATUS=1 also prints git status for each repo before it exits.
 #
 # USAGE:
-#   gu-update                      # the repo you are in
-#   gu-update rock pyxis           # these two
-#   gu-update-all                  # every repo under $WORK (= gu-update --all)
-#   gu-update-all -n               # plan only
-#   gu-update -y --all             # every repo, without asking
+#   gu-update                     # the repo you are in
+#   gu-update my-repo-1 my-repo-2 # these two
+#   gu-update-all                 # every repo under $WORK (= gu-update --all)
+#   gu-update-all -n              # plan only
+#   gu-update -y --all            # every repo, without asking
 #
 # =============================================================================
 set -uo pipefail
