@@ -105,9 +105,15 @@ dialect_of() { # path -> prints bash|sh|<directive dialect>
         '#!'*/sh|'#!'*env' 'sh) printf 'sh';   return 0 ;;
     esac
     # `# shellcheck shell=X`, anywhere in those first 10 lines. First one wins.
+    # LC_ALL=C on the seds too, for the same reason it is on the head and tr
+    # above: a tracked binary file (cursor/icons/*.jpg) reaches here, and BSD sed
+    # under a UTF-8 locale fails an invalid multibyte sequence with
+    # "sed: RE error: illegal byte sequence" on stderr. GNU sed does not, and a
+    # developer whose shell is LC_CTYPE=C does not see it either, which is how
+    # it reached main: CI's macOS runner is the only place all three line up.
     directive="$(printf '%s\n' "$head10" \
-        | sed -n '/^[[:space:]]*#[[:space:]]*shellcheck[[:space:]].*shell=/p' \
-        | sed -n '1s/.*shell=\([A-Za-z0-9]*\).*/\1/p')"
+        | LC_ALL=C sed -n '/^[[:space:]]*#[[:space:]]*shellcheck[[:space:]].*shell=/p' \
+        | LC_ALL=C sed -n '1s/.*shell=\([A-Za-z0-9]*\).*/\1/p')"
     if [ -n "$directive" ]; then printf '%s' "$directive"; return 0; fi
     # A safety net only: every .sh and .bash file in the tree today carries a
     # shebang or a directive. bash, because this repo is bash throughout -- a
