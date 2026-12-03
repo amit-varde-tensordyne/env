@@ -203,14 +203,47 @@ check "default_branch covers the default branch" \
 # remove PR enforcement and still leave "no approvals required" true.
 check "default_branch declares the pull request rule" \
       '[ -n "$(gh_conf_get default_branch.pr_required_approvals "$f")" ]'
+
+# A required status check matches the name of a CHECK RUN, and a workflow's
+# check runs are named after its JOBS - not after the workflow. Configuring the
+# workflow name instead ("ci") is satisfiable by nothing: every pull request
+# stays BLOCKED with all jobs green, which is how this was found, on PR #21.
+# So the configured names are compared against ci.yml's job names, with the
+# test matrix expanded. Rename a job or change the matrix and this fails here,
+# rather than on a pull request that can never merge.
+expected_checks() {
+  python3 - "$REPO/.github/workflows/ci.yml" <<'PY'
+import re, sys
+src = open(sys.argv[1]).read()
+names = re.findall(r'^    name: (.+)$', src, re.M)
+m = re.search(r'^        os: \[(.+)\]$', src, re.M)
+oses = [o.strip() for o in m.group(1).split(',')] if m else []
+out = []
+for n in names:
+    if '${{ matrix.os }}' in n:
+        out += [n.replace('${{ matrix.os }}', o) for o in oses]
+    else:
+        out.append(n)
+print('\n'.join(sorted(out)))
+PY
+}
+check "every required status check is a real ci.yml job" \
+      '[ "$(gh_conf_list default_branch.status_checks "$f" | sort)" = "$(expected_checks)" ]'
+check "the workflow name is not used as a check name" \
+      '! gh_conf_list default_branch.status_checks "$f" | grep -qx ci'
 check "default_branch requires no approvals, on purpose" \
       '[ "$(gh_conf_get default_branch.pr_required_approvals "$f")" -eq 0 ]'
 check "every ruleset names a target"     'for r in $(gh_conf_sections "$f"); do [ -n "$(gh_conf_get "$r.target" "$f")" ] || exit 1; done'
 check "every ruleset names an enforcement" 'for r in $(gh_conf_sections "$f"); do [ -n "$(gh_conf_get "$r.enforcement" "$f")" ] || exit 1; done'
-# The status check this config requires on the default branch has to be a
-# workflow that exists, or the branch is gated on something that never reports.
-check "status_checks names a real workflow" \
-      'for c in $(gh_conf_list default_branch.status_checks "$f"); do grep -qx "name: $c" "$REPO/.github/workflows/"*.yml || exit 1; done'
+# "status_checks names a real workflow" used to live here. It grepped the
+# workflow files for "name: <value>" and passed - because the value was "ci"
+# and ci.yml's first line is "name: ci". It was not checking what it claimed:
+# a required status check names a JOB, never a workflow, so the check confirmed
+# the very mistake that left PR #21 permanently BLOCKED. It is replaced by
+# "every required status check is a real ci.yml job" above, which expands the
+# matrix and compares the whole set. A check that can only pass is worse than
+# no check, because it reads like cover.
+#
 # A bypass list is the hole in the fence. It starts shut, and a change that
 # opens one should have to come past this line.
 check "no ruleset ships with a bypass actor" \

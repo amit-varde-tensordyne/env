@@ -69,15 +69,42 @@ someone added in the UI for a reason the file cannot know.
 
 | Ruleset | Target | Enforcement | What it does |
 |---|---|---|---|
-| `default_branch` | `~DEFAULT_BRANCH` | active | No deletion, no force push, a pull request with `ci` green, stale approvals dismissed, conversations resolved. **Zero approvals required** — see below |
+| `default_branch` | `~DEFAULT_BRANCH` | active | No deletion, no force push, a pull request with all four `ci` jobs green, stale approvals dismissed, conversations resolved. **Zero approvals required** — see below |
 | `release_tags` | `refs/tags/v*` | active | A published tag cannot be moved or deleted |
 | `naming_conventions` | `refs/heads/**` | **commented out** | Would report (not block) a branch name with no prefix, and a commit subject that is neither a conventional commit nor a merge. Not shipped — see below |
 | `repo_hygiene` | push | **commented out** | Would block files over 25 MB, `.exe`/`.dmg`/`.zip`/`.jar`, and direct pushes to `.github/workflows/**`. Not shipped — see below |
 
+### Required status checks name JOBS, not the workflow
+
+`status_checks` lists the names of **check runs**, and a workflow's check runs
+are named after its **jobs** — never after the workflow. `ci.yml` is
+`name: ci`, but it produces four checks:
+
+```
+secret and PII scan
+shell syntax and shellcheck
+tests (ubuntu-latest)
+tests (macos-latest)
+```
+
+Configuring `ci` there is satisfiable by nothing: the pull request sits at
+`BLOCKED` with every job green and no way forward. That is not hypothetical —
+it is how this was found, on the pull request that introduced these rulesets.
+
+Do **not** confuse this with `release.workflow: ci` in
+[`release.yaml`](../release.yaml), which is correct as written:
+`create_release.sh` looks the workflow up through the Actions API, which does
+key on the workflow's name. Two different lookups, two different names.
+
+Because the matrix is expanded into the names, changing the `os` list or
+renaming a job breaks the rule until `status_checks` follows.
+`tests/test-yaml-subset.sh` expands `ci.yml`'s job names and compares, so the
+drift fails in CI instead of on an unmergeable pull request.
+
 ### Why `default_branch` requires zero approvals
 
 The `pull_request` rule is on: every change to the trunk goes through a pull
-request, with `ci` green, stale approvals dismissed on a new push, and threads
+request, with every `ci` job green, stale approvals dismissed on a new push, and threads
 resolved. The PR is the audit record. What is deliberately *not* required is an
 approving review.
 

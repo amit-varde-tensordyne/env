@@ -127,10 +127,28 @@ default_branch:
   # re-run cannot quietly put it back.
   pr_require_extra_approval_unattributed: false
   pr_require_last_push_approval: false
-  # The ci workflow's own name, as release.yaml's release.workflow gates a tag
-  # on it. Keep the two in step.
+  # JOB names, not the workflow name. This was wrong on first write and PR #21
+  # is how it was found: the value was "ci", which is the workflow's `name:` in
+  # .github/workflows/ci.yml - but a required status check matches the name of
+  # a CHECK RUN, and a workflow's check runs are named after its jobs. No check
+  # named "ci" is ever produced, so the rule could never be satisfied and every
+  # pull request stayed BLOCKED with all four jobs green.
+  #
+  # Not to be confused with release.yaml's `release.workflow: ci`, which is
+  # correct as it stands: create_release.sh looks a workflow up through the
+  # Actions API, which does key on the workflow name. Two different lookups,
+  # two different names - do NOT "keep them in step".
+  #
+  # These are the `name:` of each job in ci.yml, with the test matrix expanded.
+  # Renaming a job, or changing the matrix os list, renames its check and
+  # breaks this rule until the name here follows. tests/test-yaml-subset.sh
+  # expands ci.yml's job names and compares, so the drift fails there rather
+  # than on a pull request that can never merge.
   status_checks:
-    - ci
+    - secret and PII scan
+    - shell syntax and shellcheck
+    - tests (ubuntu-latest)
+    - tests (macos-latest)
   # Off: on a repo with few merges a day it only forces reruns. Turn it on if
   # semantic merge conflicts start landing on main.
   status_checks_strict: false
