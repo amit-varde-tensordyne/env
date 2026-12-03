@@ -88,8 +88,15 @@ for loc in en_US.UTF-8 C; do
     check "LC_ALL=$loc: exits 0" "$?" "($(tr '\n' ' ' < "$T/err.$loc"))"
     check "LC_ALL=$loc: writes nothing to stderr" \
         "$([ ! -s "$T/err.$loc" ] && echo 0 || echo 1)" "($(tr '\n' ' ' < "$T/err.$loc"))"
+    # The detail matters: this is a byte-exact compare of two whole file
+    # lists, and it was the one check in this block that failed without
+    # saying anything. When the tests gate in create_release.sh refused a
+    # release because this test failed 27/1 inside its fixture, the failing
+    # check could not be identified from the output at all. awk, not head,
+    # so diff is never left writing into a closed pipe.
     check "LC_ALL=$loc: names the same files as the default locale" \
-        "$(cmp -s "$T/plain" "$T/plain.$loc" && echo 0 || echo 1)"
+        "$(cmp -s "$T/plain" "$T/plain.$loc" && echo 0 || echo 1)" \
+        "($(diff "$T/plain" "$T/plain.$loc" 2>/dev/null | awk 'NR <= 6' | tr '\n' ' '))"
 done
 unset loc
 

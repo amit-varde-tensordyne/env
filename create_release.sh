@@ -437,6 +437,15 @@ gate_tests() {
             ok "$(basename "$t")"
         else
             err "$(basename "$t") failed:"
+            # The failing check FIRST, and never truncated. A tail alone hid
+            # the one line that mattered when this gate fired in CI: the
+            # developer got "a test failed" with twenty passing checks under
+            # it, and the failing check scrolled off the top. awk, not head,
+            # so the producer is never left writing into a closed pipe.
+            grep -nE 'FAIL|FAILED' "$NOTES_DIR/test.out" \
+                | awk 'NR <= 10' | sed 's/^/       /' >&2
+            # The tail stays: it carries the tally, and a test that dies
+            # without printing a FAIL line at all leaves nothing above.
             tail -20 "$NOTES_DIR/test.out" | sed 's/^/       /' >&2
             rc=1
         fi

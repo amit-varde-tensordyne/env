@@ -417,6 +417,35 @@ check "refused"                         '[ "$rc" -ne 0 ] && contains "$out" "no 
 check "and no tag was created to fit it" '[ -z "$(local_tags)" ]'
 : > "$T/gh/releases"
 
+echo "the tests gate names the check that failed"
+# This gate is what keeps the lint gate honest, and it is the gate that
+# actually refused a release in CI - so it needs a check of its own. The
+# planted guard test prints its FAIL line and then 25 passing ones, so a
+# `tail -20` of its output cannot show the failure: that is exactly how the
+# real refusal arrived, as "a test failed" with twenty ok lines under it.
+fresh || exit 1
+cat > "$WORK/tests/check-helper-drift.sh" <<'DRIFT'
+#!/usr/bin/env bash
+# A guard test that fails on purpose. The filler pushes the FAIL line out of
+# any tail window, so this proves the gate reports WHICH check failed.
+set -uo pipefail
+echo "  FAIL the planted check"
+i=1
+while [ "$i" -le 25 ]; do echo "  ok   filler $i"; i=$((i + 1)); done
+echo "passed: 25   failed: 1"
+exit 1
+DRIFT
+chmod +x "$WORK/tests/check-helper-drift.sh"
+push_here "a guard test that fails on purpose"
+green
+out="$(rel $FAST)"; rc=$?
+check "a failing guard test refuses the release" \
+      '[ "$rc" -ne 0 ] && contains "$out" "check-helper-drift.sh failed"'
+check "the error names the failing check, not just that one failed" \
+      'contains "$out" "the planted check"'
+check "and it says the gate refused"    'contains "$out" "fix it before tagging"'
+check "and nothing was tagged"          '[ -z "$(local_tags)" ] && [ -z "$(remote_tags)" ]'
+
 echo "the lint gate is real"
 fresh || exit 1; green
 printf '2|feat: a feature|\n' > "$T/gh/prs"
