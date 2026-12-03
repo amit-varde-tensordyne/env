@@ -102,9 +102,18 @@ default_branch:
   # Nobody deletes the trunk, and its history is append-only.
   deletion: true
   non_fast_forward: true
-  # A contributor must not be able to collect an approval and then push again
-  # before the merge, so an approval dies when new commits arrive.
-  pr_required_approvals: 1
+  # Zero approvals, deliberately. The pull_request rule is still ON: every
+  # change to the trunk goes through a pull request with CI green, the history
+  # stays readable, and the PR is the audit record. What is NOT required is a
+  # second pair of eyes - because this repo has one maintainer, and GitHub does
+  # not let an author approve their own pull request. Setting this to 1 here
+  # does not buy review; it locks the only maintainer out of their own trunk,
+  # which is then "fixed" by adding a bypass actor - a permanent hole in the
+  # fence traded for a rule that was never enforceable.
+  #
+  # Raise this to 1 the day a second maintainer can approve, and not before.
+  # An organization fork with reviewers should do exactly that.
+  pr_required_approvals: 0
   pr_dismiss_stale_reviews: true
   pr_require_thread_resolution: true
   # Routes .github/workflows/ and friends to their owners. Needs a CODEOWNERS

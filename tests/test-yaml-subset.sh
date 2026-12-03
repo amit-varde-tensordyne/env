@@ -195,8 +195,16 @@ f="$REPO/gh/branchset_rules.yaml"
 check "it names at least one ruleset"    '[ -n "$(gh_conf_sections "$f")" ]'
 check "default_branch covers the default branch" \
       '[ "$(gh_conf_list default_branch.include "$f")" = "~DEFAULT_BRANCH" ]'
-check "default_branch requires a review" \
-      '[ "$(gh_conf_get default_branch.pr_required_approvals "$f")" -ge 1 ]'
+# The pull_request rule must stay ON - that is what forces every change to the
+# trunk through a PR with CI green. The approval COUNT is deliberately 0: this
+# repo has one maintainer, and GitHub does not let an author approve their own
+# pull request, so requiring 1 would lock the trunk rather than buy review.
+# Both halves are pinned, because dropping the key entirely would silently
+# remove PR enforcement and still leave "no approvals required" true.
+check "default_branch declares the pull request rule" \
+      '[ -n "$(gh_conf_get default_branch.pr_required_approvals "$f")" ]'
+check "default_branch requires no approvals, on purpose" \
+      '[ "$(gh_conf_get default_branch.pr_required_approvals "$f")" -eq 0 ]'
 check "every ruleset names a target"     'for r in $(gh_conf_sections "$f"); do [ -n "$(gh_conf_get "$r.target" "$f")" ] || exit 1; done'
 check "every ruleset names an enforcement" 'for r in $(gh_conf_sections "$f"); do [ -n "$(gh_conf_get "$r.enforcement" "$f")" ] || exit 1; done'
 # The status check this config requires on the default branch has to be a

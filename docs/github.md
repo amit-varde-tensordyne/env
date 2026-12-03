@@ -69,10 +69,28 @@ someone added in the UI for a reason the file cannot know.
 
 | Ruleset | Target | Enforcement | What it does |
 |---|---|---|---|
-| `default_branch` | `~DEFAULT_BRANCH` | active | No deletion, no force push, a reviewed PR with `ci` green, stale approvals dismissed, conversations resolved |
+| `default_branch` | `~DEFAULT_BRANCH` | active | No deletion, no force push, a pull request with `ci` green, stale approvals dismissed, conversations resolved. **Zero approvals required** — see below |
 | `release_tags` | `refs/tags/v*` | active | A published tag cannot be moved or deleted |
 | `naming_conventions` | `refs/heads/**` | **evaluate** | A branch name must carry a prefix; a commit subject must be a conventional commit or a merge. Reported, not blocked |
 | `repo_hygiene` | push | **commented out** | Would block files over 25 MB, `.exe`/`.dmg`/`.zip`/`.jar`, and direct pushes to `.github/workflows/**`. Not shipped — see below |
+
+### Why `default_branch` requires zero approvals
+
+The `pull_request` rule is on: every change to the trunk goes through a pull
+request, with `ci` green, stale approvals dismissed on a new push, and threads
+resolved. The PR is the audit record. What is deliberately *not* required is an
+approving review.
+
+This repo has one maintainer, and **GitHub does not let an author approve their
+own pull request**. `pr_required_approvals: 1` on a solo repo therefore buys no
+review at all — it blocks the only maintainer from merging to their own trunk.
+The usual fix is to add that maintainer to `bypass_actors`, which trades a rule
+that was never enforceable for a permanent hole in the fence, and a bypass
+actor is exactly what [Bypass actors start shut](#bypass-actors-start-shut)
+exists to avoid.
+
+Raise it to `1` on the day a second maintainer can approve, and not before. An
+organization fork with reviewers should do exactly that.
 
 `naming_conventions` ships as `evaluate` on purpose: it records what it *would*
 have blocked without blocking anything. Read the rule insights in the GitHub UI
