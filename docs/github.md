@@ -71,7 +71,7 @@ someone added in the UI for a reason the file cannot know.
 |---|---|---|---|
 | `default_branch` | `~DEFAULT_BRANCH` | active | No deletion, no force push, a pull request with `ci` green, stale approvals dismissed, conversations resolved. **Zero approvals required** — see below |
 | `release_tags` | `refs/tags/v*` | active | A published tag cannot be moved or deleted |
-| `naming_conventions` | `refs/heads/**` | **evaluate** | A branch name must carry a prefix; a commit subject must be a conventional commit or a merge. Reported, not blocked |
+| `naming_conventions` | `refs/heads/**` | **commented out** | Would report (not block) a branch name with no prefix, and a commit subject that is neither a conventional commit nor a merge. Not shipped — see below |
 | `repo_hygiene` | push | **commented out** | Would block files over 25 MB, `.exe`/`.dmg`/`.zip`/`.jar`, and direct pushes to `.github/workflows/**`. Not shipped — see below |
 
 ### Why `default_branch` requires zero approvals
@@ -155,10 +155,26 @@ tools/gh_ruleset.sh --repo <org>/<name> --enable repo_hygiene
 covered through a fixture, and a check fails if a push ruleset is ever
 uncommented back into the shipped config.
 
-`evaluate` enforcement and some metadata rules need a paid plan. Where a rule
-is refused for any of these reasons, the script reports GitHub's own refusal
-with the ruleset name and carries on with the rest; it does not hide the
-refusal or stop the run.
+**Metadata pattern rules are refused on this repo too**, and that was verified
+against the live API rather than assumed. `--enable naming_conventions` on
+`amit-varde/env` returns:
+
+```
+422 Validation Failed: Invalid rule 'branch_name_pattern'
+```
+
+It is the rule family, not our regexes and not `evaluate` mode:
+`commit_message_pattern` on its own is refused, and so is `branch_name_pattern`
+with `enforcement: active`. Metadata rules need an organization or a paid plan.
+So `naming_conventions` ships commented out for the same reason as
+`repo_hygiene`, and `tests/test-yaml-subset.sh` still pins both patterns by
+stripping the comment prefix back into a config — which also proves the
+commented block has not rotted.
+
+Where a rule is refused for any of these reasons, the script reports GitHub's
+own refusal with the ruleset name and carries on with the rest; it does not
+hide the refusal or stop the run. The run exits 1, and names what landed and
+what did not.
 
 ### Bypass actors start shut
 

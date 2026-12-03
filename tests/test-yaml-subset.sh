@@ -216,14 +216,24 @@ check "status_checks names a real workflow" \
 check "no ruleset ships with a bypass actor" \
       'for r in $(gh_conf_sections "$f"); do [ -z "$(gh_conf_list "$r.bypass_actors" "$f")" ] || exit 1; done'
 
-# The metadata patterns shipped in this config once rejected every branch and
-# every commit the repo actually had: branches are named by the tool that made
-# them (claude/*, send/*), and pull requests land as merge commits whose
-# subject no conventional prefix can match. A pattern that fights the tooling
-# is a rule that gets switched off, so the shapes it has to accept are pinned
-# here rather than left to a reading of the regex.
-bp="$(gh_conf_get naming_conventions.branch_name_pattern "$f")"
-cp="$(gh_conf_get naming_conventions.commit_message_pattern "$f")"
+# The metadata patterns once rejected every branch and every commit the repo
+# actually had: branches are named by the tool that made them (claude/*,
+# send/*), and pull requests land as merge commits whose subject no
+# conventional prefix can match. A pattern that fights the tooling is a rule
+# that gets switched off, so the shapes it has to accept are pinned here
+# rather than left to a reading of the regex.
+#
+# naming_conventions ships COMMENTED OUT: GitHub refuses metadata rules on
+# this repo (422, they need an organization or a paid plan). The patterns are
+# still read and still pinned, by stripping the comment prefix back into a
+# config - which also proves the commented block is real config and not text
+# that rotted the moment it was commented out.
+nc="$T/naming-conventions.yaml"
+sed -n '/^# naming_conventions:/,/^#   bypass_actors:/p' "$f" | sed 's/^# \{0,1\}//' > "$nc"
+check "the commented naming_conventions block is still valid config" \
+      'gh_conf_flat "$nc" >/dev/null 2>&1'
+bp="$(gh_conf_get naming_conventions.branch_name_pattern "$nc")"
+cp="$(gh_conf_get naming_conventions.commit_message_pattern "$nc")"
 accepts()  { printf '%s' "$2" | grep -qE "$1"; }
 check "the branch pattern is set"        '[ -n "$bp" ]'
 check "it accepts a Claude Code branch"  'accepts "$bp" claude/blissful-ishizaka-d08e9f'

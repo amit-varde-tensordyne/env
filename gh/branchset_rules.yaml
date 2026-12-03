@@ -58,6 +58,7 @@
 #                   pr_require_code_owner_review     boolean
 #                   pr_require_thread_resolution     boolean
 #                   pr_require_last_push_approval    boolean
+#                   pr_require_extra_approval_unattributed   boolean
 #                   status_checks                    list of check names; opens
 #                                                    the required_status_checks
 #                                                    rule
@@ -119,6 +120,12 @@ default_branch:
   # Routes .github/workflows/ and friends to their owners. Needs a CODEOWNERS
   # file to do anything; harmless, and inert, until there is one.
   pr_require_code_owner_review: true
+  # GitHub defaults this to TRUE when it is not sent. True means a commit it
+  # cannot attribute to a GitHub account needs an extra approval - and on a
+  # one-maintainer repo that is an approval nobody can give, which is the same
+  # lockout pr_required_approvals above exists to avoid. Sent explicitly so a
+  # re-run cannot quietly put it back.
+  pr_require_extra_approval_unattributed: false
   pr_require_last_push_approval: false
   # The ci workflow's own name, as release.yaml's release.workflow gates a tag
   # on it. Keep the two in step.
@@ -186,37 +193,56 @@ release_tags:
 #     - .github/CODEOWNERS
 #   bypass_actors:
 
-# 4. Branch and commit naming.
+# 4. Branch and commit naming.  COMMENTED OUT - NOT SHIPPED.
+#
+# Why it is commented out. Verified against the live API on 2026-12-03:
+# GitHub refuses the whole metadata rule family on this repo with
+#   422 Validation Failed: Invalid rule 'branch_name_pattern'
+# Metadata pattern rules (branch_name_pattern, commit_message_pattern,
+# tag_name_pattern, the email patterns) need an organization or a paid plan.
+# This was isolated, not guessed: commit_message_pattern alone is refused too,
+# and so is branch_name_pattern with enforcement: active - so it is neither
+# the regexes below nor evaluate mode, but the rule type itself.
+#
+# Same treatment as repo_hygiene above, for the same reason: shipping a rule
+# this repo cannot accept would make every --enable-all here exit non-zero,
+# which teaches the reader to ignore the exit code of a governance tool.
+#
+# Kept in full because the patterns are the hard-won part. To turn it on where
+# the plan allows it, uncomment the block and run:
+#
+#   tools/gh_ruleset.sh --repo <org>/<name> --enable naming_conventions
+#
 # enforcement: evaluate - it reports what it WOULD have blocked without
 # blocking anything. Read the rule insights in the GitHub UI for a few days,
 # then switch to active. A naming regex turned on blind is the one that stops a
 # release at the worst moment - and the commit rule below is a change of
 # convention, not a description of this repo's history, so it has more to
 # report than the others before it is safe to enforce.
-naming_conventions:
-  description: 'Branch and commit message conventions (evaluate first)'
-  target: branch
-  enforcement: evaluate
-  include:
-    - refs/heads/**
-  exclude:
-    - ~DEFAULT_BRANCH
-  # Any lower-case prefix, then something after the slash. Deliberately not a
-  # list of prefixes: branches here are named by the tool that made them -
-  # claude/* from Claude Code, send/* from /gu-fork-sync, cursor/* from Cursor
-  # - and an enumerated list breaks the day a new one appears. What this
-  # actually catches is the bare, prefixless branch name.
-  branch_name_pattern: '^[a-z][a-z0-9._-]*/.+'
-  # Conventional commits, going forward. Note this is a CHANGE of convention:
-  # 3 of the first 60 commits on main match it, the rest are imperative
-  # sentence case. A ruleset only evaluates commits being pushed, so history is
-  # not affected - but this is why the ruleset ships as "evaluate".
-  #
-  # "Merge .+" is not decoration. Pull requests here land as merge commits, and
-  # "Merge pull request #18 from owner/branch" can never match a conventional
-  # prefix, so without this arm the rule would flag every merge GitHub makes.
-  commit_message_pattern: '^((feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\(.+\))?: .+|Merge .+)'
-  # Off: signing is a per-machine setup step, and turning it on here before
-  # every machine can sign locks the author out of their own repo.
-  required_signatures: false
-  bypass_actors:
+# naming_conventions:
+#   description: 'Branch and commit message conventions (evaluate first)'
+#   target: branch
+#   enforcement: evaluate
+#   include:
+#     - refs/heads/**
+#   exclude:
+#     - ~DEFAULT_BRANCH
+#   # Any lower-case prefix, then something after the slash. Deliberately not a
+#   # list of prefixes: branches here are named by the tool that made them -
+#   # claude/* from Claude Code, send/* from /gu-fork-sync, cursor/* from Cursor
+#   # - and an enumerated list breaks the day a new one appears. What this
+#   # actually catches is the bare, prefixless branch name.
+#   branch_name_pattern: '^[a-z][a-z0-9._-]*/.+'
+#   # Conventional commits, going forward. Note this is a CHANGE of convention:
+#   # 3 of the first 60 commits on main match it, the rest are imperative
+#   # sentence case. A ruleset only evaluates commits being pushed, so history is
+#   # not affected - but this is why the ruleset ships as "evaluate".
+#   #
+#   # "Merge .+" is not decoration. Pull requests here land as merge commits, and
+#   # "Merge pull request #18 from owner/branch" can never match a conventional
+#   # prefix, so without this arm the rule would flag every merge GitHub makes.
+#   commit_message_pattern: '^((feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\(.+\))?: .+|Merge .+)'
+#   # Off: signing is a per-machine setup step, and turning it on here before
+#   # every machine can sign locks the author out of their own repo.
+#   required_signatures: false
+#   bypass_actors:

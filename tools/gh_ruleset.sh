@@ -238,6 +238,7 @@ ruleset_payload() {
                   "pr_required_approvals pr_dismiss_stale_reviews " \
                   "pr_require_code_owner_review pr_require_thread_resolution " \
                   "pr_require_last_push_approval " \
+                  "pr_require_extra_approval_unattributed " \
                   "status_checks status_checks_strict", a, " ")
             for (i in a) ok_ref[a[i]] = 1
             npat = split("branch_name_pattern commit_message_pattern " \
@@ -298,11 +299,19 @@ ruleset_payload() {
                     c = bool("pr_require_code_owner_review"); if (c == "absent") c = "false"
                     t = bool("pr_require_thread_resolution"); if (t == "absent") t = "false"
                     l = bool("pr_require_last_push_approval"); if (l == "absent") l = "false"
+                    # GitHub defaults this one to TRUE when it is not sent, and
+                    # a true here demands an approval for commits it cannot
+                    # attribute to a GitHub account - which on a one-maintainer
+                    # repo is an approval nobody can give. Sending it
+                    # explicitly is what stops the next run from silently
+                    # restoring a lockout that was deliberately removed.
+                    u = bool("pr_require_extra_approval_unattributed"); if (u == "absent") u = "false"
                     rule("{" q("type") ":" q("pull_request") "," q("parameters") ":{" \
                          q("required_approving_review_count") ":" n "," \
                          q("dismiss_stale_reviews_on_push") ":" d "," \
                          q("require_code_owner_review") ":" c "," \
                          q("required_review_thread_resolution") ":" t "," \
+                         q("require_extra_approval_for_unattributed_changes") ":" u "," \
                          q("require_last_push_approval") ":" l "}}")
                 }
 
