@@ -67,7 +67,7 @@ everything else that is wrong.
 | scan | `bin/env-scan` clean | This repo is public. **There is no flag that skips this one** ([Privacy](privacy.md)) |
 | lint | `bash -n` and `shellcheck --severity=error` over `scripts/shell-files.sh` | Cheap, and it catches a break in the working tree that a CI run from an hour ago never saw |
 | gate guards | `check-helper-drift.sh` and `test-shell-files.sh` | The guards on the two gates above: without them a lint gate can go green while checking nothing |
-| ci | A completed, successful run of `release.workflow` for **the exact commit being tagged** | CI is the test gate. It runs the suite on Linux *and* macOS, and a CI verdict binds the commit; a local run only binds your working tree on one OS |
+| ci | A completed, successful run of `release.workflow` for **the exact commit being tagged**. A run that is queued or still going is **waited out**, for up to `release.ci_wait_seconds` (30 minutes) | CI is the test gate. It runs the suite on Linux *and* macOS, and a CI verdict binds the commit; a local run only binds your working tree on one OS |
 | readme | `gu readme` over `<last tag>..origin/main` | The README rule in the `gu-*` conventions. **Advisory**: it reports and asks, and a docs heuristic can never block a release |
 
 `--local-tests` adds the whole of `tests/` on top. It is off by default because
@@ -77,6 +77,36 @@ slower and strictly weaker.
 Each escape hatch names what it skips — `--skip-ci`, `--skip-lint`,
 `--skip-readme` — so there is no blanket `--force`. `--skip-ci` prints the SHA
 that is going out ungated.
+
+### Waiting for CI
+
+CI is the one gate you cannot fix, only outlast: this repo's runs take about
+twenty minutes, most of it the macOS leg sitting in a runner queue. So the `ci`
+gate **waits**, by default, for `release.ci_wait_seconds` (30 minutes), asking
+GitHub every `release.ci_poll_seconds` and printing a line a minute so a long
+wait never looks hung. Cutting a release a minute after a merge now works: the
+local gates run once, and the script holds until the verdict arrives.
+
+**The wait is not a skip.** It waits only while a run is *unfinished*. A red
+run, and a commit CI has never seen, are refused on the first look, as they
+always were — time cannot change either answer. `--skip-ci` remains the only
+way past the gate, and it still prints the SHA going out ungated.
+
+| You want | Pass |
+|---|---|
+| a longer or shorter wait, once | `--wait-ci=SECONDS` |
+| the configured wait, where the repo has set the budget to 0 | `--wait-ci` |
+| no wait: refuse at once while CI is going | `--no-wait-ci` |
+| no wait, for every run in this repo | `release.ci_wait_seconds: 0` |
+
+`./create_release.sh --list-gates` prints the budget this invocation will use.
+`--wait-ci` together with `--skip-ci` is bad usage (exit 2): one waits for the
+verdict, the other does not ask for it.
+
+The wait applies to `-n/--dry-run` too — the gate only reads — and to `-y`,
+with no tty, and in CI. **If you wrap this script in a job with a timeout of
+its own, that job can now block for up to the budget before the same exit 1 it
+used to give in seconds.** Pass `--no-wait-ci`, or set the budget to 0.
 
 ### Unattended runs
 
@@ -128,8 +158,10 @@ finish only the rest.
 | Scan | Any finding | nothing | remove it, or mark a false positive with an `env-scan:ignore` comment, commit, let CI run |
 | Lint | A parse or shellcheck error, each file named | nothing | fix it. `--skip-lint` is honest only on a machine without `shellcheck` |
 | Gate guards | A guard failed | each test cleans up its own temp dir | fix it |
-| CI | No run for this commit, still running, or red | nothing | wait, or fix CI. The run URL is in the message |
-| CI | A run exists but the list has not caught up | nothing | wait a minute and run again. `gh run list` is served from an index that lags a just-finished run by a minute or two, so the gate asks the commit's check suites before it will say CI has not run. `--skip-ci` is the wrong answer here: the tests did run |
+| CI | No run for this commit, or a red one | nothing | fix CI, or push the commit. Neither is waited out: the run URL and a `gh run view --log-failed` are in the message |
+| CI | Still running when the budget ran out | nothing | run it again when CI is green — the message carries `gh run watch`. Or raise `release.ci_wait_seconds` / pass `--wait-ci=SECONDS` |
+| CI | You pressed Ctrl-C during the wait | nothing | run it again. The wait happens before anything is created, so an interrupted wait leaves no tag, no notes and nothing on GitHub |
+| CI | A run exists but the list has not caught up | nothing | nothing: it is waited out like any unfinished run. `gh run list` is served from an index that lags a just-finished run by a minute or two, so the gate asks the commit's check suites, and an unfinished suite means CI is under way. With `--no-wait-ci` it refuses instead — and `--skip-ci` is the wrong answer here either way: the tests did run |
 | README | Never fails | nothing | answer `n` and fix the docs, or `y` to carry on |
 | Version | A malformed `--version`, or one that is not newer than the last release | nothing | pass a different `--version` |
 | Notes | Empty notes, or you declined them | the notes file | edit it, re-run with `--notes-file <path>` |

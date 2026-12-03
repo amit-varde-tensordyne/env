@@ -75,6 +75,9 @@ contains() { case "$1" in *"$2"*) return 0 ;; esac; return 1; }
 # It answers the four things create_release.sh asks of gh, logs every call to
 # $T/gh.calls, and reads its answers from files the checks rewrite:
 #   $T/gh/runs      workflow<TAB>sha<TAB>status<TAB>conclusion<TAB>url
+#   $T/gh/runs.next one scripted transition: after a `run list` is answered it
+#                   replaces $T/gh/runs, so a test can say "this run is going,
+#                   and green the next time you look" and watch the gate wait
 #   $T/gh/prs       number|title|labels    (what `gh pr list --jq` prints)
 #   $T/gh/releases  one tag per line
 #   $T/gh/fail      non-empty: `release create` fails
@@ -93,7 +96,15 @@ case "${1:-}" in
     for a in "$@"; do case "$a" in *workflowName*) jq_arg="$a" ;; esac; done
     wf="$(printf '%s' "$jq_arg"  | sed -n 's/.*workflowName == "\([^"]*\)".*/\1/p')"
     sha="$(printf '%s' "$jq_arg" | sed -n 's/.*headSha == "\([^"]*\)".*/\1/p')"
-    awk -F'\t' -v w="$wf" -v s="$sha" '$1 == w && $2 == s { printf("%s\t%s\t%s\n", $3, $4, $5) }' "$D/runs"
+    # The last column is the run id, which the real `gh` has as databaseId.
+    # "-" for an empty conclusion, exactly as the gate's jq asks for it: a run
+    # still going has none, and an empty field cannot survive a read whose IFS
+    # is TAB. The fake has to be wrong in the same way the real one is not.
+    awk -F'\t' -v w="$wf" -v s="$sha" \
+        '$1 == w && $2 == s { printf("%s\t%s\t%s\t%s\n", $3, ($4 == "" ? "-" : $4), $5, 90000 + NR) }' "$D/runs"
+    # The one scripted transition. It fires AFTER the answer, so the first look
+    # sees $D/runs and every later one sees what the test queued.
+    [ -f "$D/runs.next" ] && mv -f "$D/runs.next" "$D/runs"
     ;;
   api)
     # Only the one endpoint gate_ci asks for: the check suites of a commit.
@@ -103,7 +114,13 @@ case "${1:-}" in
     # independently of what $D/runs admits to.
     case "${2:-}" in
       */commits/*/check-suites)
-        awk 'BEGIN { n = 0 } $1 == "completed" { n++ } END { print n }' "$D/suites" ;;
+        # Two numbers, completed and total: a suite that has NOT finished is a
+        # commit whose CI is under way, which the gate waits out, and the count
+        # of completed suites alone could not tell that from a commit CI has
+        # never seen, which it refuses at once.
+        awk 'BEGIN { d = 0; n = 0 }
+             NF { n++; if ($1 == "completed") d++ }
+             END { printf("%s\t%s\n", d, n) }' "$D/suites" ;;
       *) exit 1 ;;
     esac
     ;;
@@ -158,6 +175,7 @@ fresh() {
   WORK="$T/work"
   git -C "$WORK" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
   : > "$T/gh.calls"; : > "$T/gh/runs"; : > "$T/gh/releases"; : > "$T/gh/fail"; : > "$T/gh/suites"
+  rm -f "$T/gh/runs.next"      # no scripted transition unless a check queues one
   : > "$T/gh/prs"      # reset like the rest: a section must say what merged
 }
 # push_here: commit everything in the clone and push, so it stays in sync
@@ -168,12 +186,30 @@ green() {
       "$(git -C "$WORK" rev-parse HEAD)" > "$T/gh/runs"
 }
 rel() { ( cd "$WORK" && ./create_release.sh "$@" ) 2>&1; }
+# rel_wait: the same run, but reading a release.yaml whose ci wait budget is
+# seconds instead of half an hour. The waiting checks below are about the loop,
+# not about the shipped budget, and a suite must not sleep for minutes.
+#   $1 ci_wait_seconds, $2 ci_poll_seconds, then the flags
+rel_wait() {
+  local w="$1" p="$2"; shift 2
+  sed -e "s/^  ci_wait_seconds: .*/  ci_wait_seconds: $w/" \
+      -e "s/^  ci_poll_seconds: .*/  ci_poll_seconds: $p/" \
+      "$WORK/release.yaml" > "$T/wait.yaml" || return 1
+  ( cd "$WORK" && RELEASE_CONF="$T/wait.yaml" ./create_release.sh "$@" ) 2>&1
+}
 # The two gates this test is not about: shellcheck over ~180 files is slow and
-# the lint job already runs it, and `gu readme` is a docs heuristic.
-FAST="-y --skip-lint --skip-readme"
+# the lint job already runs it, and `gu readme` is a docs heuristic. --no-wait-ci
+# keeps every check that hands the gate an unfinished run honest about what it
+# is testing: the refusal, not the half-hour wait that now precedes it.
+FAST="-y --skip-lint --skip-readme --no-wait-ci"
 local_tags()  { git -C "$WORK" tag --list | tr '\n' ' '; }
 remote_tags() { git ls-remote --tags "$BARE" | awk '{print $2}' | sed 's|refs/tags/||' | grep -v '\^{}' | tr '\n' ' '; }
 called() { grep -q -- "$1" "$T/gh.calls"; }
+call_count() { grep -c -- "$1" "$T/gh.calls" | tr -d ' '; }
+# forget_calls: empty the gh log without rebuilding the fixture, so a check can
+# count what ONE run asked of gh. A check that counts and forgets nothing
+# counts every earlier run in the section too.
+forget_calls() { : > "$T/gh.calls"; }
 
 echo "the header prints as help"
 fresh || exit 1
@@ -182,6 +218,15 @@ check "-h is not empty and names the options" \
       'contains "$out" "OPTIONS:" && contains "$out" "--allow-push" && contains "$out" "EXIT CODES:"'
 out="$(rel --list-gates)"
 check "--list-gates names every gate"  'contains "$out" "scan" && contains "$out" "ci" && contains "$out" "readme"'
+check "--list-gates says how long ci waits" 'contains "$out" "waits up to 30m"'
+out="$(rel --list-gates --no-wait-ci)"
+check "--no-wait-ci says so there"    'contains "$out" "does not wait"'
+out="$(rel --wait-ci --skip-ci)"; rc=$?
+check "--wait-ci with --skip-ci is bad usage (exit 2)" '[ "$rc" -eq 2 ] && contains "$out" "contradict"'
+out="$(rel --wait-ci=abc)"; rc=$?
+check "--wait-ci=abc is bad usage (exit 2)"  '[ "$rc" -eq 2 ]'
+out="$(rel --wait-ci=0)"; rc=$?
+check "--wait-ci=0 is bad usage (exit 2)"    '[ "$rc" -eq 2 ] && contains "$out" "--no-wait-ci"'
 out="$(rel --list-config)"
 check "--list-config prints release.yaml as parsed" 'contains "$out" "tag_prefix" && contains "$out" "release.workflow"'
 out="$(rel --bogus-flag)"; rc=$?
@@ -241,6 +286,7 @@ check "no run for the commit: refused"  '[ "$rc" -ne 0 ] && contains "$out" "no 
 printf 'ci\t%s\tin_progress\t\thttps://example.invalid/run/2\n' "$(git -C "$WORK" rev-parse HEAD)" > "$T/gh/runs"
 out="$(rel $FAST)"; rc=$?
 check "a run still going: refused"      '[ "$rc" -ne 0 ] && contains "$out" "is in_progress"'
+check "and it still gives the run url"  'contains "$out" "example.invalid/run/2"'
 printf 'ci\t%s\tcompleted\tfailure\thttps://example.invalid/run/3\n' "$(git -C "$WORK" rev-parse HEAD)" > "$T/gh/runs"
 out="$(rel $FAST)"; rc=$?
 check "a red run: refused"              '[ "$rc" -ne 0 ] && contains "$out" "concluded failure"'
@@ -273,6 +319,69 @@ check "and nothing was tagged"          '[ -z "$(local_tags)" ]'
 green
 out="$(rel $FAST -n)"; rc=$?
 check "green for this commit: the gate passes" '[ "$rc" -eq 0 ] && contains "$out" "ci is green"'
+
+# CI is the one gate nobody can fix on the spot: it is only outlasted. This
+# repo's own runs take about twenty minutes, most of it the macOS leg queueing,
+# so a release cut just after a merge used to refuse and charge the next attempt
+# for the local gates again. The gate now waits that out -- but only while the
+# run is UNFINISHED. The checks below pin both halves: what it waits for, and
+# what it still refuses on the first look, because a wait that could outlast a
+# red run would be --skip-ci wearing a different name.
+echo "the CI gate waits for a run that has not finished"
+fresh || exit 1
+SHA_NOW="$(git -C "$WORK" rev-parse HEAD)"
+pending_run() { printf 'ci\t%s\tin_progress\t\thttps://example.invalid/run/5\n' "$SHA_NOW" > "$T/gh/runs"; }
+green_next()  { printf 'ci\t%s\tcompleted\tsuccess\thttps://example.invalid/run/5\n' "$SHA_NOW" > "$T/gh/runs.next"; }
+
+pending_run; green_next; forget_calls
+out="$(rel_wait 60 1 -y --skip-lint --skip-readme -n)"; rc=$?
+check "by default it waits instead of refusing" '[ "$rc" -eq 0 ] && contains "$out" "ci is green"'
+check "and it says what it is waiting for"      'contains "$out" "waiting for ci" && contains "$out" "in_progress"'
+check "and it says how long it waited"          'contains "$out" "wait"'
+check "and it asked GitHub more than once"      '[ "$(call_count "run list")" -ge 2 ]'
+
+pending_run
+out="$(rel_wait 2 1 -y --skip-lint --skip-readme -n)"; rc=$?
+check "a run that never finishes: refused after the budget" \
+      '[ "$rc" -ne 0 ] && contains "$out" "still in_progress after waiting"'
+check "the timeout names the run"       'contains "$out" "example.invalid/run/5"'
+check "and says how to watch it"        'contains "$out" "gh run watch"'
+check "and says the budget is a knob"   'contains "$out" "ci_wait_seconds"'
+check "and nothing was tagged"          '[ -z "$(local_tags)" ] && [ -z "$(remote_tags)" ]'
+
+pending_run; forget_calls
+out="$(rel_wait 0 1 -y --skip-lint --skip-readme -n)"; rc=$?
+check "release.ci_wait_seconds: 0 does not wait" \
+      '[ "$rc" -ne 0 ] && contains "$out" "is in_progress" && [ "$(call_count "run list")" -eq 1 ]'
+
+pending_run; forget_calls
+out="$(rel_wait 60 1 -y --skip-lint --skip-readme -n --no-wait-ci)"; rc=$?
+check "--no-wait-ci does not wait either" \
+      '[ "$rc" -ne 0 ] && contains "$out" "is in_progress" && [ "$(call_count "run list")" -eq 1 ]'
+
+# A verdict is not something time can change, so neither of these may sleep.
+printf 'ci\t%s\tcompleted\tfailure\thttps://example.invalid/run/6\n' "$SHA_NOW" > "$T/gh/runs"
+rm -f "$T/gh/runs.next"; forget_calls
+out="$(rel_wait 60 1 -y --skip-lint --skip-readme -n)"; rc=$?
+check "a red run is refused at once, never waited out" \
+      '[ "$rc" -ne 0 ] && contains "$out" "concluded failure" && [ "$(call_count "run list")" -eq 1 ]'
+check "and it points at the failing jobs" 'contains "$out" "--log-failed"'
+
+: > "$T/gh/runs"; : > "$T/gh/suites"; forget_calls
+out="$(rel_wait 60 1 -y --skip-lint --skip-readme -n)"; rc=$?
+check "a commit CI never saw is refused at once" \
+      '[ "$rc" -ne 0 ] && contains "$out" "Push the commit and wait" && [ "$(call_count "run list")" -eq 1 ]'
+
+# The lagging-index case, now waited out instead of sent away: the commit has a
+# suite that has NOT finished, so CI is under way and the run will be listed.
+: > "$T/gh/runs"
+printf 'in_progress\n' > "$T/gh/suites"
+green_next
+out="$(rel_wait 60 1 -y --skip-lint --skip-readme -n)"; rc=$?
+check "a run not in the list yet is waited for, not refused" \
+      '[ "$rc" -eq 0 ] && contains "$out" "ci is green"'
+check "and it never told you to push"   '! contains "$out" "Push the commit"'
+
 
 echo "the version comes from what merged"
 fresh || exit 1; green

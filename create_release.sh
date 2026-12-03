@@ -38,6 +38,15 @@
 #                       it ran them on Linux and macOS for this exact commit
 #       --skip-ci       Do not require a green CI run for the commit. For a
 #                       fork with Actions turned off
+#       --wait-ci[=SEC] Wait for a CI run that is queued or still going
+#                       instead of refusing. ON by default, for
+#                       release.ci_wait_seconds (30 minutes); =SEC overrides
+#                       the budget for this run. Waits under -y and -n too.
+#                       Refused together with --skip-ci
+#       --no-wait-ci    Refuse at once while CI is still going, as a run
+#                       before the wait existed did. For a wrapper whose own
+#                       timeout is shorter than the budget. Same as
+#                       release.ci_wait_seconds: 0
 #       --skip-lint     Do not run bash -n and shellcheck. Honest only on a
 #                       machine without it (env-install shellcheck)
 #       --skip-readme   Do not run `gu readme` over the release range
@@ -50,7 +59,8 @@
 #
 # CONFIG:
 #   release.yaml beside this script: tag_prefix, first_version,
-#   release.workflow, release.draft, release.prerelease, release.notes_from.
+#   release.workflow, release.ci_wait_seconds, release.ci_poll_seconds,
+#   release.draft, release.prerelease, release.notes_from.
 #   The repo slug and the release branch come from ENV_REPO and ENV_BRANCH in
 #   env.conf, which is this repo's one source of truth for both.
 #
@@ -133,6 +143,9 @@ TAG_ONLY=0
 LIST_GATES=0
 LIST_CONFIG=0
 SKIP_CI=0
+# "" means no flag said: release.ci_wait_seconds decides. The flags resolve to
+# a number of seconds once the config is read, so the two cannot disagree.
+WAIT_CI=""
 SKIP_LINT=0
 SKIP_README=0
 
@@ -145,6 +158,14 @@ while [ $# -gt 0 ]; do
         -n|--dry-run)  DRY=1 ;;
         --local-tests) LOCAL_TESTS=1 ;;
         --skip-ci)     SKIP_CI=1 ;;
+        --wait-ci)     WAIT_CI=conf ;;
+        --wait-ci=*)   WAIT_CI="${1#--wait-ci=}"
+                       case "$WAIT_CI" in
+                           ''|*[!0-9]*) usage_err "--wait-ci=SECONDS needs whole seconds, not \"$WAIT_CI\"" ;;
+                       esac
+                       [ "$WAIT_CI" -ge 1 ] \
+                           || usage_err "--wait-ci=SECONDS needs at least 1 second; to not wait at all, pass --no-wait-ci" ;;
+        --no-wait-ci)  WAIT_CI=0 ;;
         --skip-lint)   SKIP_LINT=1 ;;
         --skip-readme) SKIP_README=1 ;;
         --tag-only)    TAG_ONLY=1 ;;
@@ -168,6 +189,25 @@ FIRST_VERSION="$(release_conf_require first_version)" || exit 1
 WORKFLOW="$(release_conf_require release.workflow)" || exit 1
 NOTES_FROM="$(release_conf_require release.notes_from)" || exit 1
 case "$NOTES_FROM" in pr|commits) ;; *) die "release.notes_from must be pr or commits, not \"$NOTES_FROM\"" ;; esac
+CI_WAIT_CONF="$(release_conf_require release.ci_wait_seconds)" || exit 1
+CI_POLL="$(release_conf_require release.ci_poll_seconds)" || exit 1
+case "$CI_WAIT_CONF" in *[!0-9]*) die "release.ci_wait_seconds must be whole seconds, not \"$CI_WAIT_CONF\"" ;; esac
+case "$CI_POLL"      in *[!0-9]*) die "release.ci_poll_seconds must be whole seconds, not \"$CI_POLL\"" ;; esac
+[ "$CI_POLL" -ge 1 ] || die "release.ci_poll_seconds must be at least 1; the gate would otherwise ask GitHub in a tight loop"
+# A budget shorter than one interval would sleep past its own deadline and
+# look like a wait that never happened. 0 is the deliberate "do not wait".
+[ "$CI_WAIT_CONF" -eq 0 ] || [ "$CI_WAIT_CONF" -ge "$CI_POLL" ] \
+    || die "release.ci_wait_seconds ($CI_WAIT_CONF) must be 0 or at least release.ci_poll_seconds ($CI_POLL)"
+
+# The flags decide over the config, and --skip-ci means there is no run to wait
+# for, so asking for both is a contradiction rather than a precedence puzzle.
+[ "$SKIP_CI" -eq 0 ] || [ "$WAIT_CI" = 0 ] || [ -z "$WAIT_CI" ] \
+    || usage_err "--wait-ci and --skip-ci contradict: one waits for the CI verdict, the other does not ask for it"
+case "$WAIT_CI" in
+    '' | conf) CI_WAIT="$CI_WAIT_CONF" ;;
+    *)         CI_WAIT="$WAIT_CI" ;;
+esac
+[ "$SKIP_CI" -eq 0 ] || CI_WAIT=0
 RELEASE_DRAFT=0;      release_conf_bool release.draft      && RELEASE_DRAFT=1
 RELEASE_PRERELEASE=0; release_conf_bool release.prerelease && RELEASE_PRERELEASE=1
 case "$FIRST_VERSION" in
@@ -178,6 +218,19 @@ esac
 SLUG="${ENV_REPO:-$(env_conf_get ENV_REPO "$_REL_DIR/env.conf")}"
 [ -n "$SLUG" ] || die "ENV_REPO is not set in $_REL_DIR/env.conf"
 CONF_BRANCH="${ENV_BRANCH:-$(env_conf_get ENV_BRANCH "$_REL_DIR/env.conf")}"
+
+# dur_human SECONDS -> "45s", "4m", "1h30m". Only for messages: a wait is
+# measured in seconds everywhere it is compared.
+dur_human() {
+    local t="$1" h m
+    if [ "$t" -lt 60 ]; then printf '%ss' "$t"; return; fi
+    h=$((t / 3600)); m=$(((t % 3600) / 60))
+    if [ "$h" -gt 0 ]; then
+        if [ "$m" -gt 0 ]; then printf '%sh%sm' "$h" "$m"; else printf '%sh' "$h"; fi
+    else
+        printf '%sm' "$m"
+    fi
+}
 
 # gate_on NAME -> 0 when that gate will run. scan has no off switch.
 gate_on() {
@@ -194,7 +247,17 @@ GATES="scan lint tests ci readme"
 
 if [ "$LIST_GATES" -eq 1 ]; then
     for g in $GATES; do
-        if gate_on "$g"; then printf '%-8s run\n' "$g"; else printf '%-8s skipped\n' "$g"; fi
+        if ! gate_on "$g"; then printf '%-8s skipped\n' "$g"; continue; fi
+        # The ci line carries the budget: "run" alone would not say whether
+        # this invocation refuses while CI is going or waits half an hour.
+        if [ "$g" = ci ] && [ "$CI_WAIT" -gt 0 ]; then
+            printf '%-8s run (waits up to %s for a run still going, asking every %s)\n' \
+                   "$g" "$(dur_human "$CI_WAIT")" "$(dur_human "$CI_POLL")"
+        elif [ "$g" = ci ]; then
+            printf '%-8s run (does not wait: --no-wait-ci, or release.ci_wait_seconds is 0)\n' "$g"
+        else
+            printf '%-8s run\n' "$g"
+        fi
     done
     [ "$LOCAL_TESTS" -eq 1 ] && printf '%-8s %s\n' "" "(tests: the whole tests/ suite, --local-tests)" \
                              || printf '%-8s %s\n' "" "(tests: the two lint-gate guards only; --local-tests runs all of tests/)"
@@ -453,8 +516,18 @@ gate_tests() {
     [ "$rc" -eq 0 ] || gate_fail tests "a test failed; fix it before tagging"
 }
 
-gate_ci() {
-    local rows status conclusion url suites
+# ci_probe -> one line, "STATE<TAB>DETAIL<TAB>URL<TAB>RUN-ID", from a single
+# look at GitHub. STATE is the only thing gate_ci branches on:
+#   green    a completed, successful run for this exact commit
+#   red      a completed run that concluded anything else (DETAIL)
+#   pending  a run that is queued or going (DETAIL), or a check suite for the
+#            commit that has not finished while the run index catches up
+#   lagging  CI has finished for the commit, but no run for it is listed yet
+#   none     GitHub has never seen CI for this commit
+# Split out of gate_ci so the waiting loop asks the same question every time
+# and there is one place where a GitHub answer becomes a state.
+ci_probe() {
+    local rows status conclusion url runid suites done_n all_n
     # The run is found WITHOUT --branch, and the branch is matched in jq
     # instead. GitHub's branch filter is served from an index that LAGS: minutes
     # after two merges landed on main, `gh run list --branch main` and the REST
@@ -465,40 +538,137 @@ gate_ci() {
     # and already tested, which is the one answer it must never give. --limit is
     # generous for the same reason: the run has to be in the page we ask for.
     rows="$(gh run list --repo "$SLUG" --limit 100 \
-                --json workflowName,headSha,headBranch,status,conclusion,url \
-                --jq ".[] | select(.workflowName == \"$WORKFLOW\" and .headSha == \"$SHA\" and .headBranch == \"$DEF\") | [.status, .conclusion, .url] | @tsv" 2>/dev/null)"
-    if [ -z "$rows" ]; then
-        # Do not claim there is no CI until the commit itself has been asked.
-        # Check suites are keyed to the commit rather than listed per branch, so
-        # they answer while the run index is still catching up. "CI has not run"
-        # and "CI ran and I cannot see it yet" need different answers from the
-        # developer: one means push, the other means wait a moment.
-        suites="$(gh api "repos/$SLUG/commits/$SHA/check-suites" \
-                      --jq '[.check_suites[] | select(.status == "completed")] | length' 2>/dev/null)"
-        case "$suites" in ''|*[!0-9]*) suites=0 ;; esac
-        if [ "$suites" -gt 0 ]; then
-            gate_fail ci "$(printf '%.7s' "$SHA") has a completed check suite, but no \"$WORKFLOW\" run
-       for it came back in the run list -- GitHub's run index is behind. Give it
-       a minute and run this again; do not reach for --skip-ci for this."
-            return
-        fi
-        gate_fail ci "no \"$WORKFLOW\" run for $(printf '%.7s' "$SHA") on $DEF.
-       CI is the test gate: it runs the suite on Linux and macOS for the exact
-       commit being tagged. Push the commit and wait for it, or pass --skip-ci."
-        return
-    fi
-    IFS="$(printf '\t')" read -r status conclusion url <<EOF_ROW
+                --json workflowName,headSha,headBranch,status,conclusion,url,databaseId \
+                --jq ".[] | select(.workflowName == \"$WORKFLOW\" and .headSha == \"$SHA\" and .headBranch == \"$DEF\") | [.status, (if ((.conclusion // \"\") == \"\") then \"-\" else .conclusion end), .url, .databaseId] | @tsv" 2>/dev/null)"
+    if [ -n "$rows" ]; then
+        # "-" for a field GitHub leaves empty, and NO empty field in anything
+        # this function prints, because TAB is IFS whitespace: `read` with
+        # IFS=TAB collapses a run of tabs into one delimiter, so an empty field
+        # does not arrive empty -- it shifts every field after it along. That
+        # is what dropped the run URL out of "the run is in_progress. Wait for
+        # it:" for a run still going, whose conclusion is empty: url was read
+        # from the field after the gap and came out blank.
+        IFS="$(printf '\t')" read -r status conclusion url runid <<EOF_ROW
 $(printf '%s\n' "$rows" | head -1)
 EOF_ROW
-    if [ "$status" != completed ]; then
-        gate_fail ci "the \"$WORKFLOW\" run for this commit is $status. Wait for it: $url"
+        if [ "$status" != completed ]; then
+            printf 'pending\t%s\t%s\t%s\n' "$status" "${url:--}" "${runid:--}"
+        elif [ "$conclusion" = success ]; then
+            printf 'green\t%s\t%s\t%s\n' "$conclusion" "${url:--}" "${runid:--}"
+        else
+            printf 'red\t%s\t%s\t%s\n' "$conclusion" "${url:--}" "${runid:--}"
+        fi
         return
     fi
-    if [ "$conclusion" != success ]; then
-        gate_fail ci "the \"$WORKFLOW\" run for this commit concluded $conclusion: $url"
-        return
+    # Do not claim there is no CI until the commit itself has been asked.
+    # Check suites are keyed to the commit rather than listed per branch, so
+    # they answer while the run index is still catching up. "CI has not run",
+    # "CI is running and I cannot see the run yet" and "CI ran and I cannot see
+    # it yet" need different answers from the developer: one means push, the
+    # other two mean wait. That is why BOTH counts come back: a suite that has
+    # not finished is a commit whose CI is under way, and the old count of
+    # completed suites alone could not tell it from a commit CI never saw.
+    suites="$(gh api "repos/$SLUG/commits/$SHA/check-suites" \
+                  --jq '[([.check_suites[] | select(.status == "completed")] | length), (.check_suites | length)] | @tsv' 2>/dev/null)"
+    IFS="$(printf '\t')" read -r done_n all_n <<EOF_SUITES
+$(printf '%s\n' "$suites" | head -1)
+EOF_SUITES
+    case "$done_n" in ''|*[!0-9]*) done_n=0 ;; esac
+    case "$all_n"  in ''|*[!0-9]*) all_n=0 ;; esac
+    if [ "$all_n" -gt "$done_n" ]; then
+        printf 'pending\tnot in the run list yet\t-\t-\n'
+    elif [ "$done_n" -gt 0 ]; then
+        printf 'lagging\tfinished, but not in the run list yet\t-\t-\n'
+    else
+        printf 'none\t-\t-\t-\n'
     fi
-    ok "$WORKFLOW is green for $(printf '%.7s' "$SHA"): $url"
+}
+
+# gate_ci -> ok, or gate_fail. It waits out a run that has not finished, for at
+# most $CI_WAIT seconds, because CI is the one gate a developer cannot fix and
+# can only outlast: this repo's runs take about twenty minutes. It NEVER waits
+# on a verdict. A red run, and a commit CI has never seen, are refused on the
+# first look exactly as they were before the wait existed, so the wait cannot
+# turn a red commit into a tag; --skip-ci is still the only way past the gate.
+gate_ci() {
+    local probe state detail url runid nap left
+    local waited=0 last_seen="" last_report=0
+    while :; do
+        probe="$(ci_probe)"
+        IFS="$(printf '\t')" read -r state detail url runid <<EOF_PROBE
+$probe
+EOF_PROBE
+        # ci_probe writes "-" where it has nothing, so that no field it prints
+        # is empty; see the comment there for why an empty one cannot survive.
+        [ "$url" = - ] && url=""
+        [ "$runid" = - ] && runid=""
+        case "$state" in
+            green)
+                [ "$waited" -gt 0 ] && info "the run finished after a $(dur_human "$waited") wait"
+                ok "$WORKFLOW is green for $(printf '%.7s' "$SHA"): $url"
+                return
+                ;;
+            red)
+                gate_fail ci "the \"$WORKFLOW\" run for this commit concluded $detail: $url${runid:+
+       The failing jobs: gh run view $runid --repo $SLUG --log-failed}"
+                return
+                ;;
+            none)
+                # Only a FIRST look may say CI has never seen this commit. Once
+                # the wait has started, a run that drops out of the listing is
+                # the lagging index ci_probe describes, not an unpushed commit:
+                # refusing here would contradict the probe that just saw it.
+                if [ "$waited" -eq 0 ]; then
+                    gate_fail ci "no \"$WORKFLOW\" run for $(printf '%.7s' "$SHA") on $DEF.
+       CI is the test gate: it runs the suite on Linux and macOS for the exact
+       commit being tagged. Push the commit and wait for it, or pass --skip-ci."
+                    return
+                fi
+                state=lagging
+                detail="not in the run list yet"
+                ;;
+        esac
+
+        # pending or lagging: unfinished, so nothing but time can change the
+        # answer. With no budget this is where the gate used to stop, and the
+        # two messages below are the ones it stopped with.
+        if [ "$CI_WAIT" -eq 0 ]; then
+            # No URL means the state came from the commit's check suites rather
+            # than from a listed run, so there is nothing to point the reader at
+            # and "wait for it: <nothing>" would be the wrong message.
+            if [ "$state" = lagging ] || [ -z "$url" ]; then
+                gate_fail ci "$(printf '%.7s' "$SHA") has a check suite, but no \"$WORKFLOW\" run
+       for it came back in the run list -- GitHub's run index is behind. Give it
+       a minute and run this again; do not reach for --skip-ci for this."
+            else
+                gate_fail ci "the \"$WORKFLOW\" run for this commit is $detail. Wait for it: $url"
+            fi
+            return
+        fi
+
+        if [ "$waited" -ge "$CI_WAIT" ]; then
+            gate_fail ci "the \"$WORKFLOW\" run for this commit is still $detail after waiting $(dur_human "$waited"): ${url:-no run URL yet}
+       Nothing was created, and nothing is half-done: run this again when CI is
+       green.${runid:+
+       Watch it: gh run watch $runid --repo $SLUG}
+       A longer wait is release.ci_wait_seconds, or --wait-ci=SECONDS."
+            return
+        fi
+
+        # One line per state change, and otherwise one a minute: a half-hour
+        # wait must never look like a hung script, and must not scroll either.
+        left=$((CI_WAIT - waited))
+        if [ "$state$detail" != "$last_seen" ] || [ $((waited - last_report)) -ge 60 ]; then
+            info "waiting for $WORKFLOW: $detail ($(dur_human "$waited") waited, $(dur_human "$left") left)${url:+ $url}"
+            last_seen="$state$detail"
+            last_report="$waited"
+        fi
+
+        nap="$CI_POLL"
+        [ "$nap" -gt "$left" ] && nap="$left"
+        sleep "$nap"
+        waited=$((waited + nap))
+    done
 }
 
 # The README rule in claude/skills/gu-common/CONVENTIONS.md: any change landing

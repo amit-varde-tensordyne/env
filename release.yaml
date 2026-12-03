@@ -42,6 +42,23 @@ release:
   # completed, successful run for the exact commit being tagged.
   workflow: ci
 
+  # How long the ci gate waits for a run of that workflow that is queued or
+  # still going before it refuses, and how often it asks GitHub, in seconds.
+  # The wait is ON by default because CI is the one gate a developer cannot
+  # fix, only outlast: this repo's own runs take about twenty minutes, most of
+  # it the macOS leg sitting in a queue, and without the wait every release
+  # cut after a merge pays the local gates again to learn nothing.
+  #
+  # It waits only while the run is unfinished. A red run, and a commit CI has
+  # never seen, are refused at once as before: the wait can never turn a red
+  # commit into a tag, and --skip-ci is still the only way past the gate.
+  #
+  # 0 does not wait at all, which is what --no-wait-ci does for a single run.
+  # --wait-ci=SECONDS overrides the budget for a single run. ci_wait_seconds
+  # must be 0 or at least ci_poll_seconds, and ci_poll_seconds at least 1.
+  ci_wait_seconds: 1800
+  ci_poll_seconds: 15
+
   # Create the GitHub release as a draft, and/or marked as a prerelease.
   draft: false
   prerelease: false

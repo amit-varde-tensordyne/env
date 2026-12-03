@@ -65,6 +65,15 @@ check "release.workflow names a workflow file" \
       'grep -qx "name: $(release_conf_get release.workflow "$f")" "$REPO/.github/workflows/ci.yml"'
 check "release.notes_from is pr or commits" \
       'case "$(release_conf_get release.notes_from "$f")" in pr|commits) true ;; *) false ;; esac'
+check "release.ci_poll_seconds is a positive integer" \
+      '[[ "$(release_conf_get release.ci_poll_seconds "$f")" =~ ^[1-9][0-9]*$ ]]'
+check "release.ci_wait_seconds is whole seconds" \
+      '[[ "$(release_conf_get release.ci_wait_seconds "$f")" =~ ^[0-9]+$ ]]'
+# A budget shorter than one interval would sleep past its own deadline, so the
+# gate refuses it; 0 is the deliberate "do not wait at all".
+check "release.ci_wait_seconds is 0 or at least one poll" \
+      '[ "$(release_conf_get release.ci_wait_seconds "$f")" -eq 0 ] ||
+       [ "$(release_conf_get release.ci_wait_seconds "$f")" -ge "$(release_conf_get release.ci_poll_seconds "$f")" ]'
 check "release.draft is a boolean"     'release_conf_bool release.draft "$f" || [ $? -eq 1 ]'
 check "pin.path is set"                '[ -n "$(release_conf_get pin.path "$f")" ]'
 
