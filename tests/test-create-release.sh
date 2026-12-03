@@ -56,7 +56,7 @@ contains() { case "$1" in *"$2"*) return 0 ;; esac; return 1; }
 #   $T/gh/releases  one tag per line
 #   $T/gh/fail      non-empty: `release create` fails
 mkdir -p "$T/bin" "$T/gh"
-: > "$T/gh/runs"; : > "$T/gh/prs"; : > "$T/gh/releases"; : > "$T/gh/fail"; : > "$T/gh.calls"
+: > "$T/gh/runs"; : > "$T/gh/prs"; : > "$T/gh/releases"; : > "$T/gh/fail"; : > "$T/gh/suites"; : > "$T/gh.calls"
 cat > "$T/bin/gh" <<'GH_EOF'
 #!/usr/bin/env bash
 set -uo pipefail
@@ -71,6 +71,18 @@ case "${1:-}" in
     wf="$(printf '%s' "$jq_arg"  | sed -n 's/.*workflowName == "\([^"]*\)".*/\1/p')"
     sha="$(printf '%s' "$jq_arg" | sed -n 's/.*headSha == "\([^"]*\)".*/\1/p')"
     awk -F'\t' -v w="$wf" -v s="$sha" '$1 == w && $2 == s { printf("%s\t%s\t%s\n", $3, $4, $5) }' "$D/runs"
+    ;;
+  api)
+    # Only the one endpoint gate_ci asks for: the check suites of a commit.
+    # It exists because `gh run list` is served from an index that lags behind
+    # a just-finished run, while this is keyed to the commit. $D/suites holds
+    # one status per line, so a test can say "CI has completed for this commit"
+    # independently of what $D/runs admits to.
+    case "${2:-}" in
+      */commits/*/check-suites)
+        awk 'BEGIN { n = 0 } $1 == "completed" { n++ } END { print n }' "$D/suites" ;;
+      *) exit 1 ;;
+    esac
     ;;
   pr) cat "$D/prs" ;;
   release)
@@ -122,7 +134,7 @@ fresh() {
   git clone -q "$BARE" "$T/work" || return 1
   WORK="$T/work"
   git -C "$WORK" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
-  : > "$T/gh.calls"; : > "$T/gh/runs"; : > "$T/gh/releases"; : > "$T/gh/fail"
+  : > "$T/gh.calls"; : > "$T/gh/runs"; : > "$T/gh/releases"; : > "$T/gh/fail"; : > "$T/gh/suites"
 }
 # push_here: commit everything in the clone and push, so it stays in sync
 push_here() { ( cd "$WORK" && git add -A && git commit -q -m "$1" && git push -q origin main ); }
@@ -212,6 +224,27 @@ check "and it gives the run url"        'contains "$out" "example.invalid/run/3"
 printf 'ci\t%s\tcompleted\tsuccess\thttps://example.invalid/run/4\n' "0000000000000000000000000000000000000000" > "$T/gh/runs"
 out="$(rel $FAST)"; rc=$?
 check "green for another commit: refused" '[ "$rc" -ne 0 ] && contains "$out" "no \"ci\" run for"'
+
+# "The list has no run" and "the list cannot see the run yet" are different
+# facts about the world and have to read differently. This is the bug that
+# refused a release with "push the commit and wait for it" about a commit that
+# was already pushed and already tested: `gh run list --branch` is served from
+# an index that lags, so the gate could not see a run that had finished minutes
+# before. The commit's check suites are not behind that index, so they are what
+# tells the two apart.
+echo "a run the list cannot see yet is not the same as no run"
+fresh || exit 1
+: > "$T/gh/runs"                        # the list, still catching up
+printf 'completed\n' > "$T/gh/suites"   # the commit itself has finished CI
+out="$(rel $FAST)"; rc=$?
+check "still refused"                   '[ "$rc" -ne 0 ]'
+check "it names the lagging index"      'contains "$out" "run index is behind"'
+check "it does not tell you to push"    '! contains "$out" "Push the commit"'
+check "and nothing was tagged"          '[ -z "$(local_tags)" ] && [ -z "$(remote_tags)" ]'
+: > "$T/gh/suites"                      # no CI for this commit at all
+out="$(rel $FAST)"; rc=$?
+check "with no check suite: push and wait" \
+      '[ "$rc" -ne 0 ] && contains "$out" "Push the commit and wait"'
 check "and nothing was tagged"          '[ -z "$(local_tags)" ]'
 green
 out="$(rel $FAST -n)"; rc=$?
@@ -363,13 +396,34 @@ check "and no tag was created to fit it" '[ -z "$(local_tags)" ]'
 echo "the lint gate is real"
 fresh || exit 1; green
 printf '2|feat: a feature|\n' > "$T/gh/prs"
-printf '#!/usr/bin/env bash\nif [ -z "$x" ; then :; fi\n' > "$WORK/scripts/broken-on-purpose.sh"
+# Two things about this check, both learned from it failing on CI's macOS leg
+# while passing on Ubuntu and on a developer's Mac.
+#
+# First, what gate_lint actually does without shellcheck: it refuses to run at
+# all ("shellcheck is not installed"). shellcheck ships in the Ubuntu runner
+# image and not in the macOS one, and the test job installs it for neither, so
+# on macOS the gate never reached this file and the assertion below -- that the
+# refusal NAMES the file -- could not hold. ci.yml now installs shellcheck in
+# the test job too; this check still states both outcomes, so it stays honest
+# on a machine that has no shellcheck instead of failing there.
+#
+# Second, the planted error has to be one EVERY bash refuses. The first version
+# was `if [ -z "$x" ; then :; fi`, which bash 4+ rejects and the bash 3.2 that
+# macOS ships parses quite happily, so `bash -n` alone would not have caught it
+# there. An unterminated `if` is refused by bash 3.2, by bash 5 and by the
+# linter alike, so whichever half of the gate does the work, it fails.
+printf '#!/usr/bin/env bash\nif [ -z "$x" ]; then :\n' > "$WORK/scripts/broken-on-purpose.sh"
 chmod +x "$WORK/scripts/broken-on-purpose.sh"
 push_here "a file that cannot parse"
 green
 out="$(rel -y --skip-readme --skip-ci)"; rc=$?
-check "a file bash cannot parse is refused" \
-      '[ "$rc" -ne 0 ] && contains "$out" "broken-on-purpose.sh"'
+if command -v shellcheck >/dev/null 2>&1; then
+    check "a file bash cannot parse is refused" \
+          '[ "$rc" -ne 0 ] && contains "$out" "broken-on-purpose.sh"'
+else
+    check "with no shellcheck, the lint gate refuses to run rather than half-run" \
+          '[ "$rc" -ne 0 ] && contains "$out" "shellcheck is not installed"'
+fi
 check "and nothing was tagged"          '[ -z "$(local_tags)" ]'
 
 echo "the script never forces anything"
@@ -378,6 +432,16 @@ echo "the script never forces anything"
 code_of() { grep -vE '^[[:space:]]*#' "$1"; }
 check "no --force, --admin, --no-verify, reset --hard, tag -f or push -f" \
       '! code_of "$REPO/create_release.sh" | grep -nE -- "--force|--admin|--no-verify|reset --hard|tag -f|push -f|push --delete"'
+
+# The regression guard for the gate above. A fake gh answers whatever it is
+# asked, so no amount of fixture can catch the gate asking GitHub a question
+# whose answer is stale -- only the shape of the call can be checked here.
+check "the CI lookup is not branch-filtered" \
+      '[ "$(code_of "$REPO/create_release.sh" | grep -cE -- "run list.*--branch")" -eq 0 ]'
+check "it matches the branch in the filter instead" \
+      '[ "$(code_of "$REPO/create_release.sh" | grep -c -- "headBranch")" -gt 0 ]'
+check "and it asks the commit when the list is empty" \
+      '[ "$(code_of "$REPO/create_release.sh" | grep -c -- "check-suites")" -gt 0 ]'
 check "and no flag can turn the secret scan off" \
       '! code_of "$REPO/create_release.sh" | grep -nE -- "--skip-scan|skip_scan|SKIP_SCAN"'
 

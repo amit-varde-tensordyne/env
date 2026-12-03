@@ -445,11 +445,34 @@ gate_tests() {
 }
 
 gate_ci() {
-    local rows status conclusion url
-    rows="$(gh run list --repo "$SLUG" --branch "$DEF" --limit 30 \
-                --json workflowName,headSha,status,conclusion,url \
-                --jq ".[] | select(.workflowName == \"$WORKFLOW\" and .headSha == \"$SHA\") | [.status, .conclusion, .url] | @tsv" 2>/dev/null)"
+    local rows status conclusion url suites
+    # The run is found WITHOUT --branch, and the branch is matched in jq
+    # instead. GitHub's branch filter is served from an index that LAGS: minutes
+    # after two merges landed on main, `gh run list --branch main` and the REST
+    # call behind it both still ended at the run before them, while the
+    # unfiltered listing had all three. A gate that cannot see the newest run
+    # refuses every release cut promptly after a merge -- and it refused with
+    # "push the commit and wait for it" about a commit that was already pushed
+    # and already tested, which is the one answer it must never give. --limit is
+    # generous for the same reason: the run has to be in the page we ask for.
+    rows="$(gh run list --repo "$SLUG" --limit 100 \
+                --json workflowName,headSha,headBranch,status,conclusion,url \
+                --jq ".[] | select(.workflowName == \"$WORKFLOW\" and .headSha == \"$SHA\" and .headBranch == \"$DEF\") | [.status, .conclusion, .url] | @tsv" 2>/dev/null)"
     if [ -z "$rows" ]; then
+        # Do not claim there is no CI until the commit itself has been asked.
+        # Check suites are keyed to the commit rather than listed per branch, so
+        # they answer while the run index is still catching up. "CI has not run"
+        # and "CI ran and I cannot see it yet" need different answers from the
+        # developer: one means push, the other means wait a moment.
+        suites="$(gh api "repos/$SLUG/commits/$SHA/check-suites" \
+                      --jq '[.check_suites[] | select(.status == "completed")] | length' 2>/dev/null)"
+        case "$suites" in ''|*[!0-9]*) suites=0 ;; esac
+        if [ "$suites" -gt 0 ]; then
+            gate_fail ci "$(printf '%.7s' "$SHA") has a completed check suite, but no \"$WORKFLOW\" run
+       for it came back in the run list -- GitHub's run index is behind. Give it
+       a minute and run this again; do not reach for --skip-ci for this."
+            return
+        fi
         gate_fail ci "no \"$WORKFLOW\" run for $(printf '%.7s' "$SHA") on $DEF.
        CI is the test gate: it runs the suite on Linux and macOS for the exact
        commit being tagged. Push the commit and wait for it, or pass --skip-ci."
