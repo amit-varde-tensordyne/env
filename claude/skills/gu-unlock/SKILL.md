@@ -1,6 +1,6 @@
 ---
 name: gu-unlock
-description: Undo /gu-lock on repos under ~/work - restores the previous hooks, write access (keeping files that were already read-only) and group/other access. Use for "/gu-unlock", "unlock a repo", "unfreeze this repo", or when git says "gu-lock: ... is locked".
+description: Undo /gu-lock on a repo (any repo, not only under ~/work; every repo under ~/work is /gu-unlock-all) - restores the previous hooks, write access (keeping files that were already read-only) and group/other access. Use for "/gu-unlock", "unlock a repo", "unfreeze this repo", or when git says "gu-lock: ... is locked".
 argument-hint: "[repo ...] [--status] [--recursive]"
 ---
 
