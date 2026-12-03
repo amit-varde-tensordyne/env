@@ -77,9 +77,9 @@ lock_status() {     # [repo...] [--all-repos]: which repos and submodules are lo
     for t in "$r" $(init_submodules "$r"); do
       lv=$(lock_level "$t")
       if [ -n "$lv" ]; then
-        echo "${t#$GU_WORK/}|LOCKED|$lv|$(lock_field "$t" date)|$(lock_field "$t" reason)"
+        echo "$(repo_label "$t")|LOCKED|$lv|$(lock_field "$t" date)|$(lock_field "$t" reason)"
       elif [ "$t" = "$r" ]; then
-        echo "${t#$GU_WORK/}|unlocked|-|-|-"
+        echo "$(repo_label "$t")|unlocked|-|-|-"
       fi
     done
   done

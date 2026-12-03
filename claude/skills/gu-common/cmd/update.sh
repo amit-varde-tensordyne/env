@@ -143,7 +143,7 @@ main() {
         echo "NEEDS_USER: can't write here (sandbox):"; printf '  %s\n' $bad
         # One spelling for both verbs: git has no "N levels" flag, so re-running this
         # command outside the sandbox is the only thing that keeps the depth honest.
-        echo "run: ! gu update --$action ${top#$GU_WORK/}$rflag"
+        echo "run: ! gu update --$action $(repo_label "$top")$rflag"
         exit 4
       fi
       if [ "$action" = stash-pull ]; then
@@ -168,14 +168,14 @@ main() {
         fi
         ff_drop_clear_lists
       fi
-      echo "updated: ${top#$GU_WORK/} $b $before..$(G "$top" rev-parse --short HEAD)"
+      echo "updated: $(repo_label "$top") $b $before..$(G "$top" rev-parse --short HEAD)"
       sync_submodules "$top" "$depth" ;;
     default)
       def=$(default_branch "$top")
       [ "$b" = "$def" ] && { echo "REFUSED: $def is checked out (use ff)"; exit 2; }
       before=$(G "$top" rev-parse --short "$def")
       G "$top" fetch --quiet origin "$def:$def" || { echo "REFUSED: $def has local commits (not a fast-forward)"; exit 2; }
-      echo "updated: ${top#$GU_WORK/} $def $before..$(G "$top" rev-parse --short "$def") (not checked out)" ;;
+      echo "updated: $(repo_label "$top") $def $before..$(G "$top" rev-parse --short "$def") (not checked out)" ;;
     *) die "update: unknown action $action" ;;
   esac
 }

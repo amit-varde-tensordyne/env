@@ -12,7 +12,7 @@ sub_rows() {   # stdin: submodules() output; $1 all -> indented rows (flagged on
     [ -n "$p" ] || continue
     notes=""
     case "$st" in
-      -) [ "$all" = 1 ] && echo "  ${p#$GU_WORK/}|-|-|-|-|-|-|-|-|-|-|not initialized"; continue ;;
+      -) [ "$all" = 1 ] && echo "  $(repo_label "$p")|-|-|-|-|-|-|-|-|-|-|not initialized"; continue ;;
       +) notes="not-at-recorded-commit" ;;
       U) notes="MERGE_CONFLICT" ;;
     esac
@@ -22,7 +22,7 @@ sub_rows() {   # stdin: submodules() output; $1 all -> indented rows (flagged on
     fi
     d=$(n_dirty "$p"); s=$(n_untracked "$p"); o=$(op_in_progress "$p")
     if [ -z "$notes" ] && [ "$d" = 0 ] && [ "$s" = 0 ] && [ "$o" = - ] && [ "$all" = 0 ]; then continue; fi
-    echo "  ${p#$GU_WORK/}|$(branch "$p")|$(upstream "$p")|-|-|-|$d|$s|$(n_stash "$p")|$o|$(last_commit_age "$p")|${notes# }"
+    echo "  $(repo_label "$p")|$(branch "$p")|$(upstream "$p")|-|-|-|$d|$s|$(n_stash "$p")|$o|$(last_commit_age "$p")|${notes# }"
   done
 }
 
@@ -39,7 +39,7 @@ main() {
   done
   repos_from_args ${scope:+"$scope"} ${names[@]+"${names[@]}"}
   local repos=(${REPOS[@]+"${REPOS[@]}"})
-  [ ${#repos[@]} -gt 0 ] || die "no git repos under $GU_WORK"
+  # No empty case here: repos_from_args fills REPOS or dies with the message for the scope.
 
   local log; log=$(mktemp -d "${TMPDIR:-/tmp}/gu-ws.XXXXXX")
   [ "$fetch" = 1 ] && fetch_all "$log" "${repos[@]}"

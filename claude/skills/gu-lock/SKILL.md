@@ -1,6 +1,6 @@
 ---
 name: gu-lock
-description: Lock repos under ~/work against accidental changes - blocks commits, branch switches, resets, pulls, stashes and pushes (even --no-verify) while fetch still works; optionally makes tracked files read-only; drops group/other access. Undo with /gu-unlock. Use for "/gu-lock", "lock a repo", "freeze this repo", "make a repo read-only", "which repos are locked".
+description: Lock a repo against accidental changes (any repo, not only under ~/work; every repo under ~/work is /gu-lock-all) - blocks commits, branch switches, resets, pulls, stashes and pushes (even --no-verify) while fetch still works; optionally makes tracked files read-only; drops group/other access. Undo with /gu-unlock. Use for "/gu-lock", "lock a repo", "freeze this repo", "make a repo read-only", "which repos are locked".
 argument-hint: "[repo ...] [--status] [--level git|files|full] [--recursive] [--reason TEXT]"
 ---
 

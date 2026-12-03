@@ -48,6 +48,25 @@ try_repo() {          # $1 name or path -> toplevel, or fail without dying
   [ -d "$r" ] || return 1
   git -C "$r" rev-parse --show-toplevel 2>/dev/null
 }
+# resolve_repo's inverse, for output: every command labels a repo path through this, so
+# one repo reads the same in every table. Under $WORK the label is the bare name
+# resolve_repo takes back; a repo elsewhere is just as valid (no gu command needs
+# $WORK), so it keeps its path, shortened to ~/... as cmd/ctx.sh prints it.
+# Both sides are compared physical: git reports a resolved path while $WORK or $HOME can
+# hold a symlink (macOS /var -> /private/var), and the two spellings never match, which
+# would leak an absolute path. Resolved once per process - neither can change under a
+# running command.
+GU_WORK_P=""; GU_HOME_P=""
+repo_label() {        # $1 absolute path -> name under $WORK, else ~/path, else the path
+  local p="$1" rel
+  [ -n "$GU_WORK_P" ] || GU_WORK_P=$(cd "$GU_WORK" 2>/dev/null && pwd -P) || GU_WORK_P=$GU_WORK
+  rel=${p#"$GU_WORK_P"/}                     # quoted: a literal prefix, not a glob
+  [ "$rel" != "$p" ] && { printf '%s\n' "$rel"; return 0; }
+  [ -n "$GU_HOME_P" ] || GU_HOME_P=$(cd "$HOME" 2>/dev/null && pwd -P) || GU_HOME_P=$HOME
+  rel=${p#"$GU_HOME_P"/}
+  [ "$rel" != "$p" ] && { printf '%s\n' "~/$rel"; return 0; }
+  printf '%s\n' "$p"
+}
 # ---------- scope: the one rule every multi-repo command follows ----------
 # No repo argument = the repo you are in. Names = those repos. --all-repos = every
 # repo under $GU_WORK, which is what the /gu-<fn>-all skills pass. So a skill's name

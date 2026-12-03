@@ -94,6 +94,46 @@ check "--all-repos with a name is refused" "$(has "$out" "drop the names")" "$ou
 out=$(cd "$T" && gu ws)
 check "outside a repo with no name: it says what to pass" "$(has "$out" "--all-repos")" "$out"
 
+echo "scope: a repo outside \$WORK is still a repo"
+# No gu command needs $WORK: it only widens scope. A repo elsewhere must be
+# reachable as the repo you are in and by path, and must NOT join a sweep.
+git init -q "$T/outside"
+git -C "$T/outside" config user.email t@t
+git -C "$T/outside" config user.name Test
+echo outside > "$T/outside/README.md"
+git -C "$T/outside" add README.md
+git -C "$T/outside" commit -qm "add outside"
+out=$(cd "$T/outside" && gu ws)
+check "ws reaches it as the current repo" "$(has "$out" "outside|")" "$out"
+check "  and names only it"               "$(is "$(rows "$out")" 1)" "$out"
+out=$(cd "$WORK/beta" && gu ws "$T/outside")
+check "ws reaches it by path"             "$(has "$out" "outside|")" "$out"
+out=$(cd "$T/outside" && gu locks)
+check "locks reaches it too"              "$(has "$out" "unlocked")" "$out"
+out=$(cd "$T/outside" && gu worktree --list --rows)
+check "worktree --list reaches it too"    "$(has "$out" "outside|")" "$out"
+out=$(cd "$T/outside" && gu ws --all-repos)
+check "a sweep stays under \$WORK"        "$(is "$(rows "$out")" 3)" "$out"
+check "  and leaves it out"               "$(lacks "$out" "outside|")" "$out"
+
+echo "labels: one repo reads the same in every table (lib.sh repo_label)"
+# Under $WORK the label is the bare name resolve_repo takes back; elsewhere the
+# path stays, shortened to ~/... instead of leaking an absolute home path.
+out=$(cd "$WORK/beta" && gu locks alpha)
+check "a \$WORK repo is its bare name"    "$(has "$out" "alpha|unlocked")" "$out"
+check "  not an absolute path"            "$(lacks "$out" "$WORK/alpha|")" "$out"
+out=$(cd "$WORK/beta" && gu locks "$T/outside")
+check "a repo elsewhere keeps its path"   "$(has "$out" "$T/outside|unlocked")" "$out"
+# The throwaway home is /home/user, the placeholder spelling bin/env-scan allows:
+# any other leaf would read as a real home path and fail the repo's own PII scan.
+FAKE_HOME="$T/home/user"
+mkdir -p "$FAKE_HOME"
+git init -q "$FAKE_HOME/r"
+git -C "$FAKE_HOME/r" config user.email t@t
+git -C "$FAKE_HOME/r" config user.name Test
+out=$(cd "$WORK/beta" && HOME="$FAKE_HOME" gu locks "$FAKE_HOME/r")
+check "a repo under \$HOME shortens to ~" "$(has "$out" "~/r|unlocked")" "$out"
+
 echo "--all is not the scope flag"
 out=$(cd "$WORK/beta" && gu ws --all)
 check "ws --all stays one repo (it is about submodules)" "$(is "$(rows "$out")" 1)" "$out"
