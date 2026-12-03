@@ -19,6 +19,18 @@
 # elsewhere (shellcheck over the whole tree, `gu readme`) are skipped except
 # in the one check that is about them.
 #
+# KNOWN FLAKE, unexplained: on a macos-latest runner this has once reported
+# 11 failures - the tail of the version section and most of the resume
+# section - on a tree byte-identical to one that passed on the same runner
+# image, while ubuntu passed and 19 consecutive local runs passed. Both
+# clusters begin with a refusal, so a gate refused rather than the logic
+# under test being wrong, and $FAST leaves the scan and the gate-guard tests
+# running on every one of ~45 invocations. check() therefore prints the run's
+# own output on failure: that output names the gate and the reason, and
+# without it a CI-only failure says nothing. Do not "fix" this by skipping
+# the tests gate - there is no honest reason for a release to skip its
+# guards, and a gate you can turn off is not a gate.
+#
 # Usage: tests/test-create-release.sh
 # Exit:  0 all checks passed, 1 a check failed
 # -----------------------------------------------------------------------------
@@ -44,7 +56,18 @@ pass=0
 fail=0
 check() {
   if eval "$2"; then echo "  ok   $1"; pass=$((pass + 1))
-  else echo "  FAIL $1"; fail=$((fail + 1)); fi
+  else
+    echo "  FAIL $1"; fail=$((fail + 1))
+    # A bare FAIL name is not diagnosable. Every condition here reads $out,
+    # the captured output of the run under test, and that output is the only
+    # record of WHICH gate refused and why - so a failure that reproduces
+    # only in CI used to cost a full round trip to learn nothing. Print it.
+    if [ -n "${out:-}" ]; then
+      echo "       --- the run said (rc=${rc:-n/a}), last 40 lines ---"
+      printf '%s\n' "$out" | tail -40 | sed 's/^/       | /'
+      echo "       --- end ---"
+    fi
+  fi
 }
 contains() { case "$1" in *"$2"*) return 0 ;; esac; return 1; }
 
@@ -135,6 +158,7 @@ fresh() {
   WORK="$T/work"
   git -C "$WORK" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
   : > "$T/gh.calls"; : > "$T/gh/runs"; : > "$T/gh/releases"; : > "$T/gh/fail"; : > "$T/gh/suites"
+  : > "$T/gh/prs"      # reset like the rest: a section must say what merged
 }
 # push_here: commit everything in the clone and push, so it stays in sync
 push_here() { ( cd "$WORK" && git add -A && git commit -q -m "$1" && git push -q origin main ); }
