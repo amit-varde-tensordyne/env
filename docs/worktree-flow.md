@@ -192,6 +192,14 @@ all read the skills in `~/.claude/skills`.
    removal also deletes the local branch. `wt-cleanup --apply` removes them all
    without asking.
 
+**`setup-env.sh` from a worktree.** Safe: the host links it writes
+(`~/.claude/skills/*`, `~/.ssh/config`, the `source <repo>/env.sh` line) name the
+**main** checkout, not the worktree, so step 6 cannot break them. It says so when
+it runs, and `env-doctor` FAILs on links an older run left pointing into a
+worktree ([setup](setup.md)). A `~/.claude` symlink you
+made yourself is the one thing it only warns about; re-point it with
+`ln -sfn <main checkout>/claude ~/.claude`.
+
 **Under the sandbox.** Claude's command sandbox can block writes to another
 repo's `.git` (so `git worktree add/move/remove` fail) and blocks opening apps.
 When that happens Claude prints the exact command. Run it with `!` in the message

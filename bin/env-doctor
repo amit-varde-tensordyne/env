@@ -59,7 +59,15 @@ same_file() { [ -e "$1" ] && [ -e "$2" ] && [ "$(phys "$(dirname "$1")")/$(basen
     || { [ -e "$1" ] && [ -e "$2" ] && [ "$(realpath "$1" 2>/dev/null)" = "$(realpath "$2" 2>/dev/null)" ]; }; }
 
 OS="$(uname -s)"
+# Links in $HOME must name the repo's MAIN worktree, not a linked one: this repo's
+# flow works in <repo>/.claude/worktrees/<name> and `gu worktree --cleanup` deletes
+# those once their PR merges (main_checkout in lib/common.bash says more). So the
+# ~/.claude and ~/.ssh links are judged against BU_MAIN, while everything that
+# reads a repo file is judged against the checkout this report was run from.
+BU_MAIN="$(main_checkout "$BU")"
 [ "$QUIET" -eq 1 ] || printf '%senv-doctor%s  (%s, repo %s)\n' "$B" "$Z" "$OS" "$BU"
+[ "$QUIET" -eq 1 ] || [ "$BU_MAIN" = "$BU" ] \
+    || printf '            linked worktree; home-directory links are checked against %s\n' "$BU_MAIN"
 
 # ---- Repo and shell ------------------------------------------------------------
 section "Repo and shell"
@@ -167,12 +175,12 @@ fi
 # ---- Claude Code -----------------------------------------------------------------
 section "Claude Code settings and skills"
 CH="$HOME/.claude"
-if [ -L "$CH" ] && [ "$(phys "$CH")" = "$(phys "$BU/claude")" ]; then
+if [ -L "$CH" ] && [ "$(phys "$CH")" = "$(phys "$BU_MAIN/claude")" ]; then
     good "~/.claude is the repo's claude/ folder"
     CLAUDE_VIA_DIR=1
 else
     CLAUDE_VIA_DIR=0
-    if same_file "$CH/settings.json" "$BU/claude/settings.json"; then good "~/.claude/settings.json is the repo's"
+    if same_file "$CH/settings.json" "$BU_MAIN/claude/settings.json"; then good "~/.claude/settings.json is the repo's"
     elif [ -f "$CH/settings.json" ]; then warn "~/.claude/settings.json is a separate file. Fix: ./setup-env.sh --only claude"
     else warn "~/.claude/settings.json missing. Fix: ./setup-env.sh --only claude"; fi
 fi
@@ -185,7 +193,7 @@ for d in "$BU"/claude/skills/*/; do
     if [ "$kind" = helper ]; then
         # A shared kit the skills run by path (gu-common): without its link every
         # skill that uses it fails with "No such file or directory".
-        if [ "$CLAUDE_VIA_DIR" -eq 1 ] || [ "$(phys "$CH/skills/$name")" = "$(phys "$d")" ]; then
+        if [ "$CLAUDE_VIA_DIR" -eq 1 ] || [ "$(phys "$CH/skills/$name")" = "$(phys "$BU_MAIN/claude/skills/$name")" ]; then
             good "skill helper $name reachable from ~/.claude/skills"
         elif [ ! -e "$CH/skills/$name" ]; then
             fail "skill helper $name not linked into ~/.claude/skills (the skills that call ~/.claude/skills/$name fail). Fix: ./setup-env.sh --only claude"
@@ -200,7 +208,10 @@ for d in "$BU"/claude/skills/*/; do
     if ! awk 'NR==1 && $0!="---"{exit} NR>1 && /^---$/{done=1; exit} /^name:/{n=1} /^description:/{d=1} END{exit !(done && n && d)}' "$d/SKILL.md"; then
         n_bad=$((n_bad + 1)); fail "skill $name: SKILL.md needs front matter with name: and description:"
     fi
-    if [ "$CLAUDE_VIA_DIR" -eq 0 ] && [ ! -e "$CH/skills/$name/SKILL.md" ]; then
+    # Judged in BU_MAIN: a skill that exists only in this worktree has nothing to
+    # link yet, and reporting it unlinked would point at a fix that cannot work.
+    if [ "$CLAUDE_VIA_DIR" -eq 0 ] && [ -d "$BU_MAIN/claude/skills/$name" ] \
+       && [ ! -e "$CH/skills/$name/SKILL.md" ]; then
         n_unlinked=$((n_unlinked + 1)); unlinked="$unlinked $name"
     fi
 done
@@ -216,6 +227,24 @@ if [ -d "$CH/skills" ]; then
     n_bak=0
     for l in "$CH"/skills/*.bak-*; do { [ -e "$l" ] || [ -L "$l" ]; } && n_bak=$((n_bak + 1)); done
     [ "$n_bak" -eq 0 ] || warn "$n_bak backup(s) named *.bak-* in ~/.claude/skills load as duplicate skills. Fix: mkdir -p ~/.claude/skills-backup && mv ~/.claude/skills/*.bak-* ~/.claude/skills-backup/"
+fi
+
+# Links into a temporary worktree. These still resolve today, so no other check
+# here sees them, and they break the moment `gu worktree --cleanup` removes that
+# checkout - gu-common first, which every /gu-* skill runs by absolute path.
+# setup-env.sh links the main checkout; a link like this is from a run that did
+# not. The targets it writes are absolute, so readlink is enough.
+wt_pointing=""
+for l in "$CH" "$CH/settings.json" "$CH"/skills/*; do
+    [ -L "$l" ] || continue
+    case "$(readlink "$l")" in
+        */.claude/worktrees/*) wt_pointing="$wt_pointing ${l#$HOME/}" ;;
+    esac
+done
+if [ -n "$wt_pointing" ]; then
+    fail "link(s) into a temporary git worktree, which breaks when that worktree is removed:$wt_pointing. Fix: ./setup-env.sh --only claude"
+else
+    good "no ~/.claude link points into a temporary git worktree"
 fi
 
 CLAUDE_SETTINGS="$CH/settings.json"
@@ -268,7 +297,7 @@ PY
             warn "Could not read env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE from $CLAUDE_SETTINGS"
             ;;
         *)
-            if same_file "$CLAUDE_SETTINGS" "$BU/claude/settings.json" 2>/dev/null || [ "$CLAUDE_VIA_DIR" -eq 1 ]; then
+            if same_file "$CLAUDE_SETTINGS" "$BU_MAIN/claude/settings.json" 2>/dev/null || [ "$CLAUDE_VIA_DIR" -eq 1 ]; then
                 warn "Code Mode flag missing in shared settings.json. Fix: pull env repo or set env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE to \"1\""
             else
                 warn "Code Mode not enabled in $CLAUDE_SETTINGS. Fix: merge claude/settings.json from the env repo or set env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE to \"1\""
@@ -304,7 +333,7 @@ fi
 section "SSH"
 # ENV_SSH_ENV_DIR (set by an overlay repo that owns ~/.ssh) moves the SSH
 # config out of env; check against that repo's ssh/, as /env-ssh does.
-SSH_REPO="${ENV_SSH_ENV_DIR:-$BU}"
+SSH_REPO="${ENV_SSH_ENV_DIR:-$BU_MAIN}"
 if [ -d "$SSH_REPO/ssh" ]; then
     if same_file "$HOME/.ssh/config" "$SSH_REPO/ssh/config"; then good "~/.ssh/config is the repo's ssh/config"
     else warn "~/.ssh/config is not the repo's. Fix: ./setup-env.sh --only ssh (or the /env-ssh skill)"; fi
