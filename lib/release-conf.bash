@@ -16,6 +16,12 @@
 #   works". So release.yaml is restricted to a subset awk can read exactly,
 #   and the subset is enforced rather than assumed. See release.yaml for it.
 #
+#   The parser itself is lib/yaml-subset.bash, shared with the gh/ config
+#   reader. This file calls it with ALLOW_LISTS=0, which is the subset
+#   release.yaml has always had: a list is refused here, not read. Keeping the
+#   awk in one place is the same rule as keeping the parsing in one place - two
+#   programs for one subset is two answers to "is this file valid".
+#
 #   Strict on purpose, unlike env_conf_get in lib/common.bash. That one
 #   returns empty for a key it cannot find, which is right for optional shell
 #   settings; here, a release that read "draft" from a typo is the exact
@@ -55,6 +61,11 @@ if ! declare -F die >/dev/null 2>&1; then
     return 1 2>/dev/null || exit 1
 fi
 
+if ! declare -F yaml_subset_parse >/dev/null 2>&1; then
+    # shellcheck source=yaml-subset.bash
+    source "$(dirname "${BASH_SOURCE[0]}")/yaml-subset.bash"
+fi
+
 release_conf_file() {
     if [ -n "${RELEASE_CONF:-}" ]; then printf '%s' "$RELEASE_CONF"; return 0; fi
     local d
@@ -72,78 +83,11 @@ release_conf_flat() {
     _release_conf_parse "$f" || die "$f is not readable as release config"
 }
 
-# The parser. Prints "key<TAB>value" lines, or names the offending line on
-# stderr and exits 3. One awk program, so the accepted subset is defined in
-# one place and cannot drift between a reader and a validator.
+# release.yaml's subset is the one without lists. Passing that explicitly, at
+# the only place this file reads a config, is what keeps the subset a declared
+# property of release.yaml rather than a side effect of which parser was handy.
 _release_conf_parse() {
-    awk -v file="$1" '
-        BEGIN { SQ = sprintf("%c", 39) }       # a single quote, unwritable inside this program
-        function fail(msg) {
-            printf("%s:%d: %s\n", file, FNR, msg) > "/dev/stderr"
-            bad = 1
-            exit 3
-        }
-        # scalar VALUE -> the value, with quotes and any trailing comment
-        # removed. Sets QUOTED so the caller can tell an explicitly empty
-        # value ("key: \"\"", which is refused) from a key that opens a
-        # section ("key:" with nothing after the colon at all).
-        function scalar(s) {
-            QUOTED = 0
-            sub(/^[[:space:]]+/, "", s)
-            if (substr(s, 1, 1) == "\"") {
-                QUOTED = 1
-                s = substr(s, 2)
-                if (index(s, "\"") == 0) fail("unterminated double quote")
-                return substr(s, 1, index(s, "\"") - 1)
-            }
-            if (substr(s, 1, 1) == SQ) {
-                QUOTED = 1
-                s = substr(s, 2)
-                if (index(s, SQ) == 0) fail("unterminated single quote")
-                return substr(s, 1, index(s, SQ) - 1)
-            }
-            if (match(s, /[[:space:]]#/)) s = substr(s, 1, RSTART - 1)
-            sub(/[[:space:]]+$/, "", s)
-            # A list item ("  - name") has no colon and is caught by the rule
-            # below, so a leading "-" here is only ever a negative number.
-            if (s ~ /^[[{&*|>]/) fail("anchors, flow collections and block scalars are not supported here")
-            return s
-        }
-        index($0, "\t") > 0 { fail("tab character; indent with two spaces") }
-        /^[[:space:]]*$/    { next }
-        /^[[:space:]]*#/    { next }
-        {
-            indent = match($0, /[^ ]/) - 1
-            if (indent != 0 && indent != 2) fail("indent must be 0 or 2 spaces, not " indent)
-            body = substr($0, indent + 1)
-
-            colon = index(body, ":")
-            if (colon == 0) fail("no \":\" - every line is \"key: value\" or \"key:\"")
-            key = substr(body, 1, colon - 1)
-            if (key !~ /^[A-Za-z_][A-Za-z0-9_-]*$/) fail("not a key name: \"" key "\"")
-            val = scalar(substr(body, colon + 1))
-
-            if (val == "" && QUOTED) fail("\"" key "\" has an empty value; give it a value or remove the key")
-            if (val == "") {
-                if (indent != 0) fail("\"" key "\" has no value, and only a left-margin key opens a section")
-                if (key in opened) fail("section \"" key "\" is already open above")
-                opened[key] = 1
-                section = key
-                next
-            }
-            if (indent == 0) {
-                full = key
-                section = ""
-            } else {
-                if (section == "") fail("\"" key "\" is indented but no section is open above it")
-                full = section "." key
-            }
-            if (full in seen) fail("duplicate key \"" full "\"")
-            seen[full] = 1
-            printf("%s\t%s\n", full, val)
-        }
-        END { if (bad) exit 3 }
-    ' "$1"
+    yaml_subset_parse "$1" 0
 }
 
 # release_conf_get KEY [FILE] -> the value, or nothing when the key is absent.
