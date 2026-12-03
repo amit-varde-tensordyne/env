@@ -74,6 +74,7 @@ this one as a git submodule at the tag, and audits that pin with
 | [Claude Code](docs/claude-code.md) | Shared `claude/settings.json`, Code Mode default, local opt-out, permissions, sandbox, and `env-doctor` checks |
 | [Claude Code skills](docs/claude-skills.md) | The `/commands` in `claude/skills/`, grouped: repo health across `$WORK`, branches and worktrees, changes and pull requests, GitHub project work, access and machine setup |
 | [gu](docs/gu.md) | The command half of the `/gu-*` skills, git utils (like `bu` and `fu`), its `gu-<command>` / `gu-<skill>` / `gu-<skill>-all` aliases, and the one scope and option convention they all follow |
+| [GitHub repo settings](docs/github.md) | Branch protection as config: the rulesets in `gh/branchset_rules.yaml` applied with `gh_ruleset.sh`, and the pull request templates installed with `gh_pr_template.sh` |
 | [Releases](docs/release.md) | Cutting a release of this repo (the gates, and how a half-finished one is resumed), and how another repo pins one as a git submodule and audits that pin |
 | [Forks](docs/fork.md) | Fork the repo from `bootstrap.sh`, and `/gu-fork-sync` to pull the original's changes into your fork or send yours back, always through PRs |
 | [Worktree flow](docs/worktree-flow.md) | Create a worktree, work in it, PR, merge and clean up; for Claude Code, Cursor and VS Code users |
@@ -88,11 +89,12 @@ this one as a git submodule at the tag, and audits that pin with
 | `bootstrap.sh` | Entry point: asks for `WORK`, fetches the repo, runs `setup-env.sh` |
 | `setup-env.sh` | The installer: pre-commit hook, shell rc, SSH, Claude Code, Cursor, dotfiles, tools and shortcuts |
 | `create_release.sh` | Cut a release: every gate (secret scan, lint, CI on the exact commit), then an annotated tag and a GitHub release ([Releases](docs/release.md)) |
+| `gh/` | GitHub repo settings as config: `branchset_rules.yaml` (the rulesets), `pr_templates.yaml` and the `pull_request_*_template.md` files ([GitHub repo settings](docs/github.md)) |
 | `release.yaml` | Release and pin settings: tag prefix, first version, the workflow that gates a tag, and the default submodule path for a consumer repo |
-| `tools/` | `install.sh` orchestrator + `install_<name>.sh` per tool (macOS and Linux), each able to install, update or reinstall; shell: `env-install`, `pydev-install` |
-| `tests/` | Standalone bash scripts, each in a throwaway `HOME` and `WORK` with no network. `check-helper-drift.sh` keeps `bootstrap.sh` honest; the rest cover the tool manifest, the Claude skill links, `gu br`, `gu worktree`, `gu fork`, `test-gu-scope.sh` (the scope and option convention every `/gu-*` skill relies on), `test-gu-submodule-sync.sh` (submodule depth of `gu update`), `test-dotfile-include.sh` (the dotfile-variant block, under bash, zsh and tcsh), the bootstrap prompts and the Cursor shortcut ([CI](docs/setup.md#ci)) |
+| `tools/` | `install.sh` orchestrator + `install_<name>.sh` per tool (macOS and Linux), each able to install, update or reinstall; shell: `env-install`, `pydev-install`. `gh_ruleset.sh` and `gh_pr_template.sh` live here too but install nothing on this machine: they apply [GitHub repo settings](docs/github.md) to a repo |
+| `tests/` | Standalone bash scripts, each in a throwaway `HOME` and `WORK` with no network. `check-helper-drift.sh` keeps `bootstrap.sh` honest; the rest cover the tool manifest, the Claude skill links, `gu br`, `gu worktree`, `gu fork`, `test-gu-scope.sh` (the scope and option convention every `/gu-*` skill relies on), `test-gu-submodule-sync.sh` (submodule depth of `gu update`), `test-dotfile-include.sh` (the dotfile-variant block, under bash, zsh and tcsh), `test-yaml-subset.sh` (the one yaml parser, with and without lists), `test-gh-ruleset.sh` and `test-gh-pr-template.sh` (the ruleset payloads and the pull request templates), the bootstrap prompts and the Cursor shortcut ([CI](docs/setup.md#ci)) |
 | `bin/` | Commands, on `PATH` |
-| `lib/` | Shell modules (`init-*.bash` load automatically) and shared libraries: `common.bash`, `scan-patterns.bash` |
+| `lib/` | Shell modules (`init-*.bash` load automatically) and shared libraries: `common.bash`, `scan-patterns.bash`, `yaml-subset.bash` (the one yaml parser), `release-conf.bash` and `gh-conf.bash` (its two readers) |
 | `alias` | Aliases and small functions |
 | `scripts/` | The publishing side: `export-*` scrubbers, `install-ssh-keys.sh`, `scan.sh` |
 | `ssh/` | Shared SSH config installed into `~/.ssh`: `config` (an explicit index) and `config.d/` (one file per host, plaintext git-ignored, `*.conf.gpg` published) |
