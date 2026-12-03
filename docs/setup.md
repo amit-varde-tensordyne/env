@@ -244,6 +244,25 @@ Swap `shellcheck ...` for `bash -n "${rec#* }"` to run the other gate.
   fall between the two steps are named, that each documented exclusion is not,
   that no tracked file carrying a `bash` or `sh` shebang is left out, and that
   the one `#!/bin/sh` script is reported as `sh` rather than checked as bash
+- `tests/test-yaml-subset.sh` — `lib/yaml-subset.bash`, the one yaml parser
+  here, reads its two subsets exactly and refuses every line outside them. The
+  lists-off half is a regression guard: extracting the parser out of
+  `lib/release-conf.bash` must not have widened `release.yaml`'s subset by
+  accident, so a list, a third nesting level and an indented valueless key are
+  all still checked as refusals. The real `gh/*.yaml` are parsed too, as is
+  the rule that no ruleset ships with a bypass actor
+- `tests/test-gh-ruleset.sh` — `tools/gh_ruleset.sh` edits the protection of a
+  repo, so what it *sends* is what is checked: the JSON parsed back field by
+  field (including a regex carrying backslashes and quotes, which is where
+  hand-built JSON breaks), `POST` to create against `PUT` to the existing id,
+  nothing at all under `--dry-run`, and a config with a mistyped rule key
+  refused rather than applied half way. `gh` is a fake on `PATH`
+- `tests/test-gh-pr-template.sh` — `tools/gh_pr_template.sh` writes into
+  another repo, commits and pushes, so every refusal is checked twice: that it
+  says no, and that the repo did not change. Origin is a local bare repo, so
+  the push is real without the network. GitHub fills a template in
+  automatically from `.github/pull_request_template.md` and nowhere else, so
+  the paths are checked as closely as the content
 - `tests/test-setup-env-tools.sh` — the tool manifest, the change log,
   `env-toolcheck.sh` and `--tools`, in a throwaway `HOME`
 - `tests/test-alias.sh` — every function the `alias` file defines is cleared of
@@ -497,6 +516,13 @@ Without root, a package that needs the package manager is not installed: the
 installer prints the exact command to give an admin and moves on. Add a tool by
 dropping in `tools/install_<name>.sh` and appending its name to `INSTALL_ORDER`
 in `tools/lib.sh`.
+
+`tools/` also holds `gh_ruleset.sh` and `gh_pr_template.sh`, which install
+nothing on this machine: they apply branch protection rulesets and pull request
+templates to a GitHub repo from the config in `gh/`. They are deliberately
+**not** named `install_<name>.sh` and are **not** in `INSTALL_ORDER`, so
+`tools/install.sh` neither lists nor runs them. See
+[GitHub repo settings](github.md).
 
 ## Desktop shortcuts
 

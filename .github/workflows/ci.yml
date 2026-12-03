@@ -165,6 +165,14 @@ jobs:
       - name: every shell file is covered by the lint gates
         run: ./tests/test-shell-files.sh
 
+      # lib/yaml-subset.bash is the one yaml parser here, shared by the
+      # release.yaml reader (ALLOW_LISTS=0) and the gh/ reader
+      # (ALLOW_LISTS=1). The lists-off half of this test is a regression guard
+      # on that switch: extracting the parser out of lib/release-conf.bash must
+      # not have widened release.yaml's subset by accident.
+      - name: the yaml subset is read exactly, with and without lists
+        run: ./tests/test-yaml-subset.sh
+
       # release.yaml drives create_release.sh and bin/pin-env-repo.sh, and this
       # repo ships no yaml parser: lib/release-conf.bash reads a restricted
       # subset. It is strict on purpose - a release that read a key from a typo
@@ -172,6 +180,24 @@ jobs:
       # the subset is checked as a refusal, not as an empty value.
       - name: release.yaml is read exactly, and bad lines are refused
         run: ./tests/test-release-conf.sh
+
+      # gh_ruleset.sh edits the protection of a repo, so what it SENDS is what
+      # is checked: the JSON parsed back field by field (a regex carrying
+      # backslashes and quotes included), POST to create against PUT to the
+      # existing id, nothing at all under --dry-run, and a config with a
+      # mistyped rule key refused rather than applied half way. gh is a fake on
+      # PATH, so no repo and no network are touched.
+      - name: gh_ruleset.sh payloads, endpoints and refusals
+        run: ./tests/test-gh-ruleset.sh
+
+      # gh_pr_template.sh writes into another repo, commits and pushes, so
+      # every refusal is checked twice: that it says no, and that the repo did
+      # not change. Origin is a local bare repo, so the push is real without
+      # the network. GitHub fills a template in automatically from
+      # .github/pull_request_template.md and nowhere else, so the paths are
+      # checked as closely as the content.
+      - name: gh_pr_template.sh installs, refuses and re-runs clean
+        run: ./tests/test-gh-pr-template.sh
 
       # A pushed tag cannot be taken back: other repos pin it. This drives
       # create_release.sh against a local bare origin with a fake gh - every
