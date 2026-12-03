@@ -382,6 +382,58 @@ check "a run not in the list yet is waited for, not refused" \
       '[ "$rc" -eq 0 ] && contains "$out" "ci is green"'
 check "and it never told you to push"   '! contains "$out" "Push the commit"'
 
+# One commit can carry several runs of one workflow: a re-run, or a dispatch
+# fired on top of the run the push made. Reading only the newest row refused a
+# commit the suite had already passed, because a cancelled dispatch landed
+# after a green push run. The question the gate asks is whether THIS commit
+# passed, so a green run answers it whatever came after -- and the refusals
+# below are what keeps that a preference between rows rather than a new way
+# past the gate.
+echo "a commit with more than one run"
+fresh || exit 1
+SHA_NOW="$(git -C "$WORK" rev-parse HEAD)"
+# runs_for STATUS:CONCLUSION ... -- the runs of this commit, newest first, the
+# order `gh run list` returns them in. An empty conclusion is a run still
+# going, which is how the real thing reports one.
+runs_for() {
+  local a i=0 st co
+  : > "$T/gh/runs"
+  for a in "$@"; do
+    i=$((i + 1)); st="${a%%:*}"; co="${a#*:}"
+    printf 'ci\t%s\t%s\t%s\thttps://example.invalid/run/%s\n' "$SHA_NOW" "$st" "$co" "$i" >> "$T/gh/runs"
+  done
+}
+
+runs_for completed:cancelled completed:success; forget_calls
+out="$(rel $FAST -n)"; rc=$?
+check "a cancelled run on top of a green one: the gate passes" \
+      '[ "$rc" -eq 0 ] && contains "$out" "ci is green"'
+check "and it names every run for the commit" \
+      'contains "$out" "2 \"ci\" runs for this commit" && contains "$out" "cancelled, success"'
+check "and it points at the green run, not the cancelled one" \
+      'contains "$out" "example.invalid/run/2"'
+
+runs_for in_progress: completed:success; forget_calls
+out="$(rel $FAST -n)"; rc=$?
+check "a re-run still going on top of a green one: passes, and does not wait" \
+      '[ "$rc" -eq 0 ] && contains "$out" "ci is green" && [ "$(call_count "run list")" -eq 1 ]'
+
+runs_for completed:success completed:failure; forget_calls
+out="$(rel $FAST -n)"; rc=$?
+check "a green re-run of a red run: passes" '[ "$rc" -eq 0 ] && contains "$out" "ci is green"'
+
+runs_for completed:failure completed:cancelled; forget_calls
+out="$(rel $FAST -n)"; rc=$?
+check "no green run among several: still refused" \
+      '[ "$rc" -ne 0 ] && contains "$out" "concluded failure"'
+check "and nothing was tagged"          '[ -z "$(local_tags)" ] && [ -z "$(remote_tags)" ]'
+
+runs_for in_progress: completed:failure; forget_calls
+out="$(rel $FAST -n)"; rc=$?
+check "a re-run of a red run, still going: the unfinished one is reported" \
+      '[ "$rc" -ne 0 ] && contains "$out" "is in_progress"'
+
+
 
 echo "the version comes from what merged"
 fresh || exit 1; green

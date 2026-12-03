@@ -67,7 +67,7 @@ everything else that is wrong.
 | scan | `bin/env-scan` clean | This repo is public. **There is no flag that skips this one** ([Privacy](privacy.md)) |
 | lint | `bash -n` and `shellcheck --severity=error` over `scripts/shell-files.sh` | Cheap, and it catches a break in the working tree that a CI run from an hour ago never saw |
 | gate guards | `check-helper-drift.sh` and `test-shell-files.sh` | The guards on the two gates above: without them a lint gate can go green while checking nothing |
-| ci | A completed, successful run of `release.workflow` for **the exact commit being tagged**. A run that is queued or still going is **waited out**, for up to `release.ci_wait_seconds` (30 minutes) | CI is the test gate. It runs the suite on Linux *and* macOS, and a CI verdict binds the commit; a local run only binds your working tree on one OS |
+| ci | A completed, successful run of `release.workflow` for **the exact commit being tagged** — any of its runs, where it has several. A run that is queued or still going is **waited out**, for up to `release.ci_wait_seconds` (30 minutes) | CI is the test gate. It runs the suite on Linux *and* macOS, and a CI verdict binds the commit; a local run only binds your working tree on one OS |
 | readme | `gu readme` over `<last tag>..origin/main` | The README rule in the `gu-*` conventions. **Advisory**: it reports and asks, and a docs heuristic can never block a release |
 
 `--local-tests` adds the whole of `tests/` on top. It is off by default because
@@ -91,6 +91,21 @@ local gates run once, and the script holds until the verdict arrives.
 run, and a commit CI has never seen, are refused on the first look, as they
 always were — time cannot change either answer. `--skip-ci` remains the only
 way past the gate, and it still prints the SHA going out ungated.
+
+### More than one run for the commit
+
+A commit can carry several runs of one workflow: a re-run, or a
+`workflow_dispatch` fired on top of the run the push made. The gate asks
+whether **this commit** passed, so among its runs it prefers, in order:
+
+1. a **green** one — it answers the question whatever landed afterwards: same
+   commit, same tree, and the suite already said yes
+2. one **still going** — worth waiting for
+3. a **red** one
+
+So a cancelled dispatch after a green push run no longer refuses a commit the
+suite has passed. Nothing is hidden: when a commit has more than one run, the
+gate prints every one of them, newest first, above its verdict.
 
 | You want | Pass |
 |---|---|
@@ -158,7 +173,7 @@ finish only the rest.
 | Scan | Any finding | nothing | remove it, or mark a false positive with an `env-scan:ignore` comment, commit, let CI run |
 | Lint | A parse or shellcheck error, each file named | nothing | fix it. `--skip-lint` is honest only on a machine without `shellcheck` |
 | Gate guards | A guard failed | each test cleans up its own temp dir | fix it |
-| CI | No run for this commit, or a red one | nothing | fix CI, or push the commit. Neither is waited out: the run URL and a `gh run view --log-failed` are in the message |
+| CI | No run for this commit, or no green one among its runs | nothing | fix CI, or push the commit. Neither is waited out: the run URL and a `gh run view --log-failed` are in the message |
 | CI | Still running when the budget ran out | nothing | run it again when CI is green — the message carries `gh run watch`. Or raise `release.ci_wait_seconds` / pass `--wait-ci=SECONDS` |
 | CI | You pressed Ctrl-C during the wait | nothing | run it again. The wait happens before anything is created, so an interrupted wait leaves no tag, no notes and nothing on GitHub |
 | CI | A run exists but the list has not caught up | nothing | nothing: it is waited out like any unfinished run. `gh run list` is served from an index that lags a just-finished run by a minute or two, so the gate asks the commit's check suites, and an unfinished suite means CI is under way. With `--no-wait-ci` it refuses instead — and `--skip-ci` is the wrong answer here either way: the tests did run |

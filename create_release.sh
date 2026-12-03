@@ -516,18 +516,20 @@ gate_tests() {
     [ "$rc" -eq 0 ] || gate_fail tests "a test failed; fix it before tagging"
 }
 
-# ci_probe -> one line, "STATE<TAB>DETAIL<TAB>URL<TAB>RUN-ID", from a single
-# look at GitHub. STATE is the only thing gate_ci branches on:
+# ci_probe -> one line, "STATE<TAB>DETAIL<TAB>URL<TAB>RUN-ID<TAB>NOTE", from a
+# single look at GitHub. STATE is the only thing gate_ci branches on:
 #   green    a completed, successful run for this exact commit
 #   red      a completed run that concluded anything else (DETAIL)
 #   pending  a run that is queued or going (DETAIL), or a check suite for the
 #            commit that has not finished while the run index catches up
 #   lagging  CI has finished for the commit, but no run for it is listed yet
 #   none     GitHub has never seen CI for this commit
+# NOTE is a line for the reader when the commit has more than one run, or "-".
 # Split out of gate_ci so the waiting loop asks the same question every time
 # and there is one place where a GitHub answer becomes a state.
 ci_probe() {
     local rows status conclusion url runid suites done_n all_n
+    local tab green_row pend_row red_row descs n note
     # The run is found WITHOUT --branch, and the branch is matched in jq
     # instead. GitHub's branch filter is served from an index that LAGS: minutes
     # after two merges landed on main, `gh run list --branch main` and the REST
@@ -548,16 +550,38 @@ ci_probe() {
         # is what dropped the run URL out of "the run is in_progress. Wait for
         # it:" for a run still going, whose conclusion is empty: url was read
         # from the field after the gap and came out blank.
-        IFS="$(printf '\t')" read -r status conclusion url runid <<EOF_ROW
-$(printf '%s\n' "$rows" | head -1)
-EOF_ROW
-        if [ "$status" != completed ]; then
-            printf 'pending\t%s\t%s\t%s\n' "$status" "${url:--}" "${runid:--}"
-        elif [ "$conclusion" = success ]; then
-            printf 'green\t%s\t%s\t%s\n' "$conclusion" "${url:--}" "${runid:--}"
-        else
-            printf 'red\t%s\t%s\t%s\n' "$conclusion" "${url:--}" "${runid:--}"
-        fi
+        # A commit can have SEVERAL runs of one workflow: a re-run, or a
+        # workflow_dispatch on top of the run the push made. Taking the newest
+        # row was wrong -- a cancelled dispatch fired after a green push run
+        # masked it, and the gate refused a commit the suite had passed. The
+        # question this gate asks is "has THIS commit passed CI", so a green
+        # run answers it whatever landed afterwards: same commit, same tree,
+        # and the suite already said yes. Order of preference, and the rows
+        # arrive newest first: green, then one still going (worth waiting for),
+        # then red. Nothing is hidden -- NOTE names every run when there is
+        # more than one, so a green verdict next to a cancelled re-run is on
+        # screen rather than quietly dropped.
+        tab="$(printf '\t')"
+        green_row=""; pend_row=""; red_row=""; descs=""; n=0
+        while IFS="$tab" read -r status conclusion url runid; do
+            [ -n "$status" ] || continue
+            n=$((n + 1))
+            if [ "$status" != completed ]; then
+                descs="$descs, $status"
+                [ -n "$pend_row" ] || pend_row="$(printf 'pending\t%s\t%s\t%s' "$status" "$url" "$runid")"
+            elif [ "$conclusion" = success ]; then
+                descs="$descs, success"
+                [ -n "$green_row" ] || green_row="$(printf 'green\t%s\t%s\t%s' "$conclusion" "$url" "$runid")"
+            else
+                descs="$descs, $conclusion"
+                [ -n "$red_row" ] || red_row="$(printf 'red\t%s\t%s\t%s' "$conclusion" "$url" "$runid")"
+            fi
+        done <<EOF_ROWS
+$rows
+EOF_ROWS
+        note="-"
+        [ "$n" -gt 1 ] && note="$n \"$WORKFLOW\" runs for this commit, newest first: ${descs#, }"
+        printf '%s\t%s\n' "${green_row:-${pend_row:-$red_row}}" "$note"
         return
     fi
     # Do not claim there is no CI until the commit itself has been asked.
@@ -576,11 +600,11 @@ EOF_SUITES
     case "$done_n" in ''|*[!0-9]*) done_n=0 ;; esac
     case "$all_n"  in ''|*[!0-9]*) all_n=0 ;; esac
     if [ "$all_n" -gt "$done_n" ]; then
-        printf 'pending\tnot in the run list yet\t-\t-\n'
+        printf 'pending\tnot in the run list yet\t-\t-\t-\n'
     elif [ "$done_n" -gt 0 ]; then
-        printf 'lagging\tfinished, but not in the run list yet\t-\t-\n'
+        printf 'lagging\tfinished, but not in the run list yet\t-\t-\t-\n'
     else
-        printf 'none\t-\t-\t-\n'
+        printf 'none\t-\t-\t-\t-\n'
     fi
 }
 
@@ -591,17 +615,23 @@ EOF_SUITES
 # first look exactly as they were before the wait existed, so the wait cannot
 # turn a red commit into a tag; --skip-ci is still the only way past the gate.
 gate_ci() {
-    local probe state detail url runid nap left
-    local waited=0 last_seen="" last_report=0
+    local probe state detail url runid note nap left
+    local waited=0 last_seen="" last_report=0 last_note=""
     while :; do
         probe="$(ci_probe)"
-        IFS="$(printf '\t')" read -r state detail url runid <<EOF_PROBE
+        IFS="$(printf '\t')" read -r state detail url runid note <<EOF_PROBE
 $probe
 EOF_PROBE
         # ci_probe writes "-" where it has nothing, so that no field it prints
         # is empty; see the comment there for why an empty one cannot survive.
         [ "$url" = - ] && url=""
         [ "$runid" = - ] && runid=""
+        # Said once per distinct value: during a wait this would otherwise
+        # repeat every poll, and the whole point of it is to be read.
+        if [ "$note" != - ] && [ "$note" != "$last_note" ]; then
+            info "$note"
+            last_note="$note"
+        fi
         case "$state" in
             green)
                 [ "$waited" -gt 0 ] && info "the run finished after a $(dur_human "$waited") wait"
