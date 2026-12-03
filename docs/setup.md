@@ -58,6 +58,19 @@ is safe to re-run. A link it re-points is not backed up; the change log (`~/.set
 Skill backups go to `~/.claude/skills-backup/`, not `~/.claude/skills/`, where
 Claude would load them as duplicate skills (`env-doctor` warns about any left there).
 
+**Run from a git worktree.** `setup-env.sh` reads repo files from the checkout it
+sits in, but everything it leaves in `$HOME` -- the symlinks (`~/.claude/skills/*`,
+`~/.ssh/config`, `~/.ssh/perms.sh`, `~/.vimrc`), the `source <repo>/env.sh` line in
+your rc file, and the git-ignored host files those links lead to
+(`ssh/config.d/local.conf`, the decrypted `*.conf`) -- names the repo's **main**
+worktree instead. A link into `<repo>/.claude/worktrees/<name>` would die with that
+worktree, and `gu worktree --cleanup` deletes those as soon as their PR merges
+([worktree flow](worktree-flow.md)); `gu-common` breaks first, since every `/gu-*`
+skill runs `~/.claude/skills/gu-common/bin/gu` by absolute path. A run from a
+worktree says so, and `env-doctor` FAILs on a machine that already has such links.
+Only `~/.claude` as a symlink you made yourself is left for you to re-point: it
+holds everything else you keep there.
+
 | Option | Effect |
 |---|---|
 | `-y`, `--yes` | Accept every default without prompting |
@@ -263,7 +276,10 @@ Swap `shellcheck ...` for `bash -n "${rec#* }"` to run the other gate.
 - `tests/test-claude-skill-links.sh` — `setup-env.sh`'s claude step links every
   skill and the `gu-common` helper kit into `~/.claude/skills`, moves a replaced
   folder to `~/.claude/skills-backup/` with its contents, and `env-doctor`
-  flags an unlinked helper kit or a leftover `*.bak-*`
+  flags an unlinked helper kit or a leftover `*.bak-*`. Its second half builds a
+  repo from the working tree with a linked worktree of its own and runs the step
+  from inside it: the links must name the main checkout and still work after the
+  worktree is removed, and `env-doctor` must FAIL on one that does not
 - `tests/test-backup-names.sh` — two backups of one file in the same second get
   `.bak-<timestamp>` and `.bak-<timestamp>-1`, so the second never overwrites
   the first (`backup()` and `link_to()` in `lib/common.bash`)

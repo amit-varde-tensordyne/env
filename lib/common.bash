@@ -430,6 +430,29 @@ link_to() {
     ln -s "$target" "$link" && { ok "Linked $link -> $target"; setup_log "LINK $link -> $target"; }
 }
 
+# main_checkout DIR -> the main worktree of DIR's repo, or DIR itself when git
+# cannot say (not a checkout, or no git). What this script leaves in $HOME has to
+# outlive the checkout that made it: this repo's own flow works in
+# <repo>/.claude/worktrees/<name> (docs/worktree-flow.md) and `gu worktree
+# --cleanup` deletes those once their PR merges, which would leave every link into
+# one dangling. `git worktree list --porcelain` names the main worktree first, from
+# any worktree of the repo; claude/skills/gu-common/lib.sh's wt_main() reads it the
+# same way.
+main_checkout() {
+    local dir="$1" main
+    main="$( { git -C "$dir" worktree list --porcelain \
+        | awk '/^worktree /{sub(/^worktree /, ""); print; exit}'; } 2>/dev/null )"
+    { [ -n "$main" ] && [ -d "$main" ]; } || { printf '%s' "$dir"; return 0; }
+    # git resolves every symlink in the path it prints; DIR may not be spelled
+    # that way (/tmp on macOS, a symlinked $HOME). The same place keeps DIR's
+    # spelling, so an ordinary checkout is never taken for a linked worktree.
+    if [ "$(cd "$main" 2>/dev/null && pwd -P)" = "$(cd "$dir" 2>/dev/null && pwd -P)" ]; then
+        printf '%s' "$dir"
+    else
+        printf '%s' "$main"
+    fi
+}
+
 # claude_skill_kind DIR -> "skill" when DIR has a SKILL.md; "helper" when it is a
 # shared kit that skills call by path under ~/.claude/skills (gu-common: every
 # /gu-* skill runs ~/.claude/skills/gu-common/bin/gu and reads its CONVENTIONS.md),
@@ -1066,27 +1089,32 @@ do_shell() {
     case "$(basename "${SHELL:-bash}")" in
         zsh)  RC="$HOME/.zshrc" ;;
         bash) if [ "$OS" = "Darwin" ]; then RC="$HOME/.bash_profile"; else RC="$HOME/.bashrc"; fi ;;
-        *)    RC="" ; warn "Login shell ${SHELL:-?} is not bash/zsh; add 'source $ENV_DIR/env.sh' yourself." ;;
+        *)    RC="" ; warn "Login shell ${SHELL:-?} is not bash/zsh; add 'source $ENV_LINK_DIR/env.sh' yourself." ;;
     esac
     [ -n "$RC" ] || return 0
-    if grep -qsF "$ENV_DIR/env.sh" "$RC"; then
+    # The rc line names ENV_LINK_DIR: a line pointing into a removed worktree
+    # fails the `[ -f ]` guard silently, leaving every login with no environment
+    # and nothing on screen to say why.
+    if grep -qsF "$ENV_LINK_DIR/env.sh" "$RC"; then
         ok "$RC already sources env.sh"
-    elif confirm "Add 'source $ENV_DIR/env.sh' to $RC?" Y; then
+    elif confirm "Add 'source $ENV_LINK_DIR/env.sh' to $RC?" Y; then
         backup "$RC"
         {
             printf '\n# >>> env (setup-env.sh) >>>\n'
-            printf '[ -f "%s/env.sh" ] && source "%s/env.sh"\n' "$ENV_DIR" "$ENV_DIR"
+            printf '[ -f "%s/env.sh" ] && source "%s/env.sh"\n' "$ENV_LINK_DIR" "$ENV_LINK_DIR"
             printf '# <<< env (setup-env.sh) <<<\n'
         } >> "$RC"
         ok "Updated $RC"
-        setup_log "SHELL added source line for $ENV_DIR/env.sh to $RC"
+        setup_log "SHELL added source line for $ENV_LINK_DIR/env.sh to $RC"
     fi
 }
 
 do_ssh() {
     step "SSH config"
     need_checkout || return 0
-    local SSH_SRC="$ENV_DIR/ssh/config"
+    # Every ~/.ssh link, and the git-ignored files under ssh/config.d/ they lead
+    # to, name ENV_LINK_DIR: a dangling ~/.ssh/config breaks ssh on this machine.
+    local SSH_SRC="$ENV_LINK_DIR/ssh/config"
     if [ ! -f "$SSH_SRC" ]; then
         warn "$SSH_SRC not found; skipping SSH."
     elif confirm "Set up SSH config?" Y; then
@@ -1095,12 +1123,12 @@ do_ssh() {
         # The SSH layout lives in the env-ssh skill's script; reuse it here.
         # ssh/config Includes config.d/<file> relative to ~/.ssh, so ~/.ssh/config.d
         # must link to the repo's ssh/config.d (an old real folder is moved aside).
-        env_ssh() { ENV_SSH_ENV_DIR="$ENV_DIR" bash "$ENV_DIR/claude/skills/env-ssh/scripts/env-ssh.sh" "$@" --apply; }
-        if env_ssh link-conf-d; then setup_log "SSH linked ~/.ssh/config.d -> $ENV_DIR/ssh/config.d"
+        env_ssh() { ENV_SSH_ENV_DIR="$ENV_LINK_DIR" bash "$ENV_DIR/claude/skills/env-ssh/scripts/env-ssh.sh" "$@" --apply; }
+        if env_ssh link-conf-d; then setup_log "SSH linked ~/.ssh/config.d -> $ENV_LINK_DIR/ssh/config.d"
         else warn "Linking ~/.ssh/config.d failed (see above)."; fi
 
         # Per-user settings are git-ignored; ssh/config Includes them first, so they win.
-        local USER_CONF="$ENV_DIR/ssh/config.d/local.conf"
+        local USER_CONF="$ENV_LINK_DIR/ssh/config.d/local.conf"
         if [ -f "$USER_CONF" ]; then
             ok "$USER_CONF exists; leaving it alone"
         else
@@ -1122,7 +1150,9 @@ do_ssh() {
         if [ ! -e "$CFG" ]; then
             cfg_is_ours=1
         elif [ -L "$CFG" ]; then
-            case "$(readlink "$CFG")" in "$ENV_DIR"/*) cfg_is_ours=1 ;; esac
+            # A link into this worktree is ours too, and re-pointing it at the main
+            # checkout is exactly the fix.
+            case "$(readlink "$CFG")" in "$ENV_LINK_DIR"/*|"$ENV_DIR"/*) cfg_is_ours=1 ;; esac
         fi
         if [ "$cfg_is_ours" -eq 1 ]; then
             link_to "$SSH_SRC" "$CFG"
@@ -1138,9 +1168,9 @@ do_ssh() {
 
         # ~/.ssh/perms.sh reports and fixes the modes under ~/.ssh. Linked, so the
         # repo stays the one copy.
-        if [ -f "$ENV_DIR/.ssh/perms.sh" ]; then
-            chmod 700 "$ENV_DIR/.ssh/perms.sh" 2>/dev/null || true
-            link_to "$ENV_DIR/.ssh/perms.sh" "$HOME/.ssh/perms.sh"
+        if [ -f "$ENV_LINK_DIR/.ssh/perms.sh" ]; then
+            chmod 700 "$ENV_LINK_DIR/.ssh/perms.sh" 2>/dev/null || true
+            link_to "$ENV_LINK_DIR/.ssh/perms.sh" "$HOME/.ssh/perms.sh"
             info "Check modes any time: ~/.ssh/perms.sh --verify  (add --fix to correct them)"
         fi
 
@@ -1172,7 +1202,9 @@ ssh_decrypt_hosts() {
     for enc in "$ENV_DIR"/ssh/config.d/*.conf.gpg; do
         [ -e "$enc" ] || continue
         found=1
-        dst="${enc%.gpg}"
+        # The plaintext must land in the folder ~/.ssh/config.d points at, not
+        # beside the .gpg in a linked worktree ssh would never read.
+        dst="$ENV_LINK_DIR/ssh/config.d/$(basename "${enc%.gpg}")"
         if ! have gpg; then
             warn "gpg not installed; cannot decrypt ${enc#$ENV_DIR/}. Install it and re-run --only ssh."
             return 0
@@ -1192,13 +1224,13 @@ ssh_decrypt_hosts() {
         if gpg_decrypt_to "$tmp" "$enc"; then
             if [ -f "$dst" ] && cmp -s "$tmp" "$dst"; then
                 rm -f "$tmp"
-                ok "${dst#$ENV_DIR/} already up to date"
+                ok "${dst#$ENV_LINK_DIR/} already up to date"
             else
                 [ -f "$dst" ] && backup "$dst"
                 mv "$tmp" "$dst" && chmod 600 "$dst" \
-                    && { ok "Wrote ${dst#$ENV_DIR/} (git-ignored)"; setup_log "SSH decrypted ${enc#$ENV_DIR/} -> ${dst#$ENV_DIR/}"; }
+                    && { ok "Wrote ${dst#$ENV_LINK_DIR/} (git-ignored)"; setup_log "SSH decrypted ${enc#$ENV_DIR/} -> ${dst#$ENV_LINK_DIR/}"; }
             fi
-            grep -qsE "^[[:space:]]*Include[[:space:]]+config\.d/$(basename "$dst")([[:space:]]|$)" "$ENV_DIR/ssh/config" \
+            grep -qsE "^[[:space:]]*Include[[:space:]]+config\.d/$(basename "$dst")([[:space:]]|$)" "$ENV_LINK_DIR/ssh/config" \
                 || warn "ssh/config has no 'Include config.d/$(basename "$dst")' line, so ssh will not read it."
         else
             rm -f "$tmp"
@@ -1243,28 +1275,39 @@ do_claude() {
     # repo's claude/ folder (the normal setup), settings and skills are already in
     # place. Otherwise link settings.json, each skill and each helper kit (gu-common)
     # individually.
-    local CLAUDE_HOME="$HOME/.claude" skill
-    if [ -L "$CLAUDE_HOME" ] && [ "$(cd "$CLAUDE_HOME" 2>/dev/null && pwd -P)" = "$(cd "$ENV_DIR/claude" 2>/dev/null && pwd -P)" ]; then
+    local CLAUDE_HOME="$HOME/.claude" skill CH_PHYS
+    CH_PHYS="$(cd "$CLAUDE_HOME" 2>/dev/null && pwd -P)"
+    if [ -L "$CLAUDE_HOME" ] && [ -n "$CH_PHYS" ] && [ "$CH_PHYS" = "$(cd "$ENV_LINK_DIR/claude" 2>/dev/null && pwd -P)" ]; then
         ok "~/.claude is the repo's claude/ folder; settings and skills are already in place"
         info "Terminal claude uses Code Mode when supported (env.CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 in settings.json; opt out: cp claude/settings.local.json.example → settings.local.json)"
+    elif [ -L "$CLAUDE_HOME" ] && [ -n "$CH_PHYS" ] && [ "$CH_PHYS" = "$(cd "$ENV_DIR/claude" 2>/dev/null && pwd -P)" ]; then
+        # ~/.claude is THIS linked worktree's claude/ folder, so it dies with the
+        # worktree. Re-pointing ~/.claude is yours to do, not this script's: it
+        # holds everything else you keep there (projects/, todos/, your CLAUDE.md).
+        warn "~/.claude points into this worktree ($ENV_DIR/claude), so it breaks when the worktree is removed. Re-point it yourself: ln -sfn \"$ENV_LINK_DIR/claude\" ~/.claude"
+        return 0
     elif confirm "Link Claude Code settings.json and skills from the repo?" Y; then
         mkdir -p "$CLAUDE_HOME/skills"
-        if [ -f "$ENV_DIR/claude/settings.json" ]; then
+        if [ -f "$ENV_LINK_DIR/claude/settings.json" ]; then
             if [ -f "$CLAUDE_HOME/settings.json" ] && [ ! -L "$CLAUDE_HOME/settings.json" ] \
                && ! confirm "Replace your existing ~/.claude/settings.json (a backup is kept)?" N; then
                 warn "Kept your settings.json"
             else
-                link_to "$ENV_DIR/claude/settings.json" "$CLAUDE_HOME/settings.json"
+                link_to "$ENV_LINK_DIR/claude/settings.json" "$CLAUDE_HOME/settings.json"
                 info "Code Mode is on in the linked settings (CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1); use settings.local.json to opt out on this machine"
             fi
         fi
-        for skill in "$ENV_DIR"/claude/skills/*/; do
+        # Walked in ENV_LINK_DIR, not this checkout: a link to a skill that exists
+        # only in this worktree would dangle the moment the worktree goes.
+        for skill in "$ENV_LINK_DIR"/claude/skills/*/; do
             skill="${skill%/}"
             # Skills and the helper kits they call (gu-common); skips synced/ and other app folders
             [ -n "$(claude_skill_kind "$skill")" ] || continue
             # Backups go outside skills/: Claude would load <name>.bak-* as a skill.
             link_to "$skill" "$CLAUDE_HOME/skills/$(basename "$skill")" "$CLAUDE_HOME/skills-backup"
         done
+        [ "$ENV_LINK_DIR" = "$ENV_DIR" ] \
+            || info "A skill that exists only in this worktree is not linked; it is linked by a later run, once its branch is in the main checkout."
     fi
 
     # A starter for your own working preferences. Only when you have none, and only if you
@@ -1360,16 +1403,17 @@ do_dotfiles() {
 
     do_dotfile_include
 
-    # vimrc: only when you have none. Linked, so edits in the repo apply everywhere.
+    # vimrc: only when you have none. Linked, so edits in the repo apply
+    # everywhere - at ENV_LINK_DIR, so the link outlives this checkout.
     local VIMRC="$HOME/.vimrc"
-    if [ ! -f "$ENV_DIR/dotfiles/vimrc" ]; then
-        warn "$ENV_DIR/dotfiles/vimrc not found; skipping vim."
-    elif [ -L "$VIMRC" ] && [ "$(readlink "$VIMRC")" = "$ENV_DIR/dotfiles/vimrc" ]; then
+    if [ ! -f "$ENV_LINK_DIR/dotfiles/vimrc" ]; then
+        warn "$ENV_LINK_DIR/dotfiles/vimrc not found; skipping vim."
+    elif [ -L "$VIMRC" ] && [ "$(readlink "$VIMRC")" = "$ENV_LINK_DIR/dotfiles/vimrc" ]; then
         ok "~/.vimrc already linked"
     elif [ -e "$VIMRC" ] || [ -L "$VIMRC" ]; then
         ok "~/.vimrc exists; leaving it alone"
     elif confirm "Link ~/.vimrc to the repo's dotfiles/vimrc (line numbers, 4-space tabs, search highlighting)?" N; then
-        link_to "$ENV_DIR/dotfiles/vimrc" "$VIMRC"
+        link_to "$ENV_LINK_DIR/dotfiles/vimrc" "$VIMRC"
     else
         ok "Skipped vim."
     fi
@@ -1669,6 +1713,15 @@ setup_env_main() {
         if [ -f "$SCRIPT_DIR/env.sh" ] && [ -e "$SCRIPT_DIR/.git" ]; then ENV_DIR="$SCRIPT_DIR"; fi
     fi
     ENV_DIR="$(norm_path "$ENV_DIR")"
+    # ENV_LINK_DIR is what the things this script leaves in $HOME point at: the
+    # symlinks (~/.claude/skills/*, ~/.ssh/config, ~/.vimrc), the `source
+    # <repo>/env.sh` line in your rc file, and the git-ignored host files those
+    # links lead to (ssh/config.d/local.conf, the decrypted *.conf). They have to
+    # outlive the checkout that made them, so they name the repo's MAIN worktree
+    # even when this script runs from a linked one (see main_checkout). ENV_DIR
+    # stays the checkout being set up: that is what every read of a repo file and
+    # every repo operation wants.
+    ENV_LINK_DIR="$(main_checkout "$ENV_DIR")"
     # The bin/ scripts trust $BU (set by env.sh) to find their repo. Point it at the repo
     # being set up, not at whatever an older install left in the environment.
     export BU="$ENV_DIR"
@@ -1680,7 +1733,10 @@ setup_env_main() {
 
     printf '%sEnvironment setup%s  (%s, repo %s -> %s)\n' "$C_B" "$C_0" "$OS" "$ENV_REPO" "$ENV_DIR"
     [ "$HAVE_TTY" -eq 0 ] && warn "No terminal for prompts: using defaults for every question."
-    setup_log "SETUP start: repo=$ENV_DIR only=${ONLY:-all} skip=${SKIP:-none} tools=${TOOLS_SEL:-none}"
+    if [ "$ENV_LINK_DIR" != "$ENV_DIR" ]; then
+        warn "This is a linked worktree. Everything that lands in \$HOME (links, the rc source line) will point at the main checkout $ENV_LINK_DIR instead, so it survives this worktree being removed; repo files are still read from $ENV_DIR."
+    fi
+    setup_log "SETUP start: repo=$ENV_DIR links=$ENV_LINK_DIR only=${ONLY:-all} skip=${SKIP:-none} tools=${TOOLS_SEL:-none}"
 
     for s in $STEPS; do
         step_enabled "$s" && "do_$s"
