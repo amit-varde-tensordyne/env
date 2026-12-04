@@ -308,6 +308,12 @@ Swap `shellcheck ...` for `bash -n "${rec#* }"` to run the other gate.
   so the three can be split apart again, reports `unchanged` on a re-run and
   `updated` for a rotated key, skips a file that is not a public key, and refuses
   the old bare label argument instead of writing it as a `<user>` field
+- `tests/test-env-ssh-keys.sh` — the `/env-ssh` skill's key commands: `adopt-keys`
+  refuses and names its replacements, `export-keys` is a dry run until `--apply`
+  and then **copies** through `scripts/export-ssh-pub.sh` (the source stays a
+  regular file in `~/.ssh`, never a link), `release-keys` turns a leftover link
+  back into a regular file at mode 644 and says plainly that it cannot recover
+  one whose target is already gone, and no private key is read, moved or exported
 - `tests/test-doctor-repo-kind.sh` — `env-doctor` reports a clone, a submodule
   (whose `.git` is a file) and a plain copy correctly, and does not take a copy
   inside another repo for a clone

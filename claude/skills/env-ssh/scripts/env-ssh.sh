@@ -15,8 +15,12 @@
 #                                  (an old real config.d dir is moved aside)
 #   link-conf-d                    Only the config.d link (setup-env.sh uses
 #                                  this; it handles ~/.ssh/config itself)
-#   adopt-keys [name.pub ...]      Move public keys into $REPO_SSH, link them back
-#   release-keys [name.pub ...]    Undo adopt-keys: copy back, remove from repo
+#   export-keys [name.pub ...]     Copy public keys to $ENV_DIR/ssh/pubkeys/ by
+#                                  running scripts/export-ssh-pub.sh. Copies; it
+#                                  never moves a key and never links one
+#   release-keys [name.pub ...]    Undo the removed adopt-keys: turn a $SSH_HOME
+#                                  *.pub that links into $REPO_SSH back into a
+#                                  regular file at mode 644
 #   user-conf --user U --key K [--hosts "PATTERNS"] [--force]
 #                                  Write $REPO_SSH/config.d/local.conf (git-ignored)
 #   verify [host ...]              ssh -G summary per host; flags missing keys
@@ -34,6 +38,12 @@
 #
 # Every replaced file is first copied to <file>.bak-<timestamp>.
 # Private keys are never moved, copied or read.
+#
+# adopt-keys is gone. It moved ~/.ssh/*.pub into $REPO_SSH and linked them back,
+# but $REPO_SSH/*.pub is git-ignored, so the keys never travelled with the repo,
+# and since ssh/pubkeys/ became the one export location nothing reads them. What
+# it left behind was a ~/.ssh that breaks when the checkout moves. Exported keys
+# now go through export-keys; release-keys undoes an old adopt-keys.
 # -----------------------------------------------------------------------------
 
 set -uo pipefail
@@ -156,10 +166,19 @@ cmd_status() {
     local k any=0
     for k in $(pub_keys); do any=1; say "  $k: $(describe "$SSH_HOME/$k")"; done
     [ "$any" -eq 1 ] || say "  (none)"
-    say "public keys in $REPO_SSH:"
+    say "exported public keys in $ENV_DIR/ssh/pubkeys:"
     any=0
-    for k in "$REPO_SSH"/*.pub; do [ -f "$k" ] || continue; any=1; k="$(basename "$k")"
-        [ -L "$SSH_HOME/$k" ] || say "  $k: NOT linked from $SSH_HOME"; done
+    for k in "$ENV_DIR"/ssh/pubkeys/*.pub; do [ -f "$k" ] || continue; any=1; say "  $(basename "$k")"; done
+    [ "$any" -eq 1 ] || say "  (none - see: export-keys)"
+    say "leftovers from the removed adopt-keys:"
+    any=0
+    for k in $(pub_keys); do
+        links_into_repo "$SSH_HOME/$k" || continue
+        any=1
+        if [ -e "$SSH_HOME/$k" ]; then say "  $k: links into $REPO_SSH (undo with: release-keys)"
+        else say "  $k: BROKEN link into $REPO_SSH (see: release-keys)"; fi
+    done
+    [ "$any" -eq 1 ] || say "  (none)"
     say "private keys (names only):"
     for k in $(pub_keys); do
         k="${k%.pub}"
@@ -169,7 +188,12 @@ cmd_status() {
     say ""
     if [ -d "$ENV_DIR/.git" ]; then
         if git -C "$ENV_DIR" check-ignore -q "ssh/x.pub"; then say "git: ssh/*.pub ignored"
-        else say "git: ssh/*.pub NOT ignored (public keys would be committable)"; fi
+        else say "git: ssh/*.pub NOT ignored (a key dropped there would be committable)"; fi
+        # The export location is the opposite case: it has to be tracked, or a
+        # key could be exported and never reach a pull request.
+        if git -C "$ENV_DIR" check-ignore -q "ssh/pubkeys/x.pub"
+        then say "git: ssh/pubkeys/*.pub IGNORED (exported keys could never be published)"
+        else say "git: ssh/pubkeys/*.pub tracked (exported keys publish by pull request)"; fi
         if git -C "$ENV_DIR" check-ignore -q "ssh/config.d/local.conf"; then say "git: ssh/config.d/local.conf ignored"
         else say "git: ssh/config.d/local.conf NOT ignored (your user/key would be committable)"; fi
     fi
@@ -222,37 +246,81 @@ cmd_link_config() {
     footer
 }
 
-cmd_adopt_keys() {
-    local names="$*" k src dst
-    [ -n "$names" ] || names="$(pub_keys)"
-    run mkdir -p "$REPO_SSH"
-    for k in $names; do
-        case "$k" in *.pub) ;; *) say "skip $k: not a .pub file"; continue;; esac
-        src="$SSH_HOME/$k"; dst="$REPO_SSH/$k"
-        if [ -L "$src" ]; then say "skip $k: already a link ($(describe "$src"))"; continue; fi
-        [ -f "$src" ] || { say "skip $k: not found"; continue; }
-        if [ -e "$dst" ]; then
-            if cmp -s "$src" "$dst"; then say "$k: identical copy already in repo; replacing $src with a link"
-                backup "$src"; run rm -f "$src"; run ln -s "$dst" "$src"; continue
-            fi
-            say "skip $k: a DIFFERENT $dst already exists - resolve by hand"; continue
-        fi
-        run mv "$src" "$dst"
-        run ln -s "$dst" "$src"
-    done
+# export-keys: hand the work to scripts/export-ssh-pub.sh, the one thing in the
+# repo that writes into ssh/pubkeys/. Keeping the naming, the comment scrub and
+# the "never stage, never commit" rule in a single implementation is the whole
+# point; this command exists only so the skill has one entry point and one flag
+# convention. The exporter applies by default and takes --dry-run, which is the
+# opposite of every command here, so translate rather than leave two conventions
+# in front of the user.
+cmd_export_keys() {
+    local exporter="$ENV_DIR/scripts/export-ssh-pub.sh" args=() a
+    if [ ! -f "$exporter" ]; then
+        say "no exporter at $exporter"
+        say "export-keys needs the env repo's scripts/ folder; check ENV_DIR (see: paths)."
+        exit 1
+    fi
+    [ "$APPLY" -eq 1 ] || args+=(--dry-run)
+    for a in "$@"; do args+=("$a"); done
+    printf '+ %s\n' "bash $exporter ${args[*]}"
+    # SSH_PUB_HOME keeps the exporter reading the same ~/.ssh this script was
+    # pointed at, so ENV_SSH_SSH_HOME is honoured end to end.
+    SSH_PUB_HOME="$SSH_HOME" bash "$exporter" "${args[@]+"${args[@]}"}" \
+        || { say "FAILED: $exporter"; exit 1; }
     footer
 }
 
+# links_into_repo PATH -> 0 when PATH is a symlink whose target is under
+# $REPO_SSH, whether or not that target still exists.
+links_into_repo() {
+    [ -L "$1" ] || return 1
+    case "$(readlink "$1")" in "$REPO_SSH"/*) return 0 ;; *) return 1 ;; esac
+}
+
+# release-keys: the undo for the removed adopt-keys, kept because anyone who ran
+# it has live symlinks in ~/.ssh. A key comes back as a regular file at 644 (mv
+# carried the source mode in, which for a key adopted from a locked-down ~/.ssh
+# could be 600). A link whose target is already gone cannot be recovered here,
+# and this says so rather than leaving a broken link in place.
 cmd_release_keys() {
-    local names="$*" k src dst
-    [ -n "$names" ] || { for k in "$REPO_SSH"/*.pub; do [ -f "$k" ] && names="$names $(basename "$k")"; done; }
+    local names="$*" k src dst any=0
+    if [ -z "$names" ]; then
+        for k in "$REPO_SSH"/*.pub; do [ -f "$k" ] && names="$names $(basename "$k")"; done
+        # Also every ~/.ssh link into the repo whose target is gone: those have
+        # no file in $REPO_SSH to list, and they are the ones that need saying.
+        for k in "$SSH_HOME"/*.pub; do
+            links_into_repo "$k" && [ ! -e "$k" ] || continue
+            k="$(basename "$k")"
+            case " $names " in *" $k "*) ;; *) names="$names $k" ;; esac
+        done
+    fi
     for k in $names; do
+        case "$k" in *.pub) ;; *) say "skip $k: not a .pub file"; continue;; esac
+        any=1
         src="$SSH_HOME/$k"; dst="$REPO_SSH/$k"
-        [ -f "$dst" ] || { say "skip $k: not in repo"; continue; }
-        if [ -L "$src" ] && [ "$(readlink "$src")" = "$dst" ]; then run rm -f "$src"
-        elif [ -e "$src" ]; then say "skip $k: $src is not a link to the repo"; continue; fi
+        if [ ! -f "$dst" ]; then
+            if links_into_repo "$src" && [ ! -e "$src" ]; then
+                say "CANNOT release $k: $src links to $(readlink "$src"), which is gone."
+                say "  This command cannot recover it - the only copy went with that checkout."
+                say "  Regenerate the public half from the private key instead:"
+                say "    ssh-keygen -y -f $SSH_HOME/${k%.pub} > $src.new && mv $src.new $src && chmod 644 $src"
+            else
+                say "skip $k: no $dst"
+            fi
+            continue
+        fi
+        if [ -L "$src" ]; then
+            if [ "$(readlink "$src")" != "$dst" ]; then
+                say "skip $k: $src links to $(readlink "$src"), not $dst - resolve by hand"; continue
+            fi
+            run rm -f "$src"
+        elif [ -e "$src" ]; then
+            say "skip $k: $src is a regular file, not a link to the repo - resolve by hand"; continue
+        fi
         run mv "$dst" "$src"
+        run chmod 644 "$src"
     done
+    [ "$any" -eq 1 ] || say "nothing to release: no *.pub in $REPO_SSH, and no link into it from $SSH_HOME"
     footer
 }
 
@@ -451,8 +519,14 @@ case "${1:-}" in
     status)       cmd_status ;;
     link-config)  cmd_link_config ;;
     link-conf-d)  link_conf_d; footer ;;
-    adopt-keys)   shift; cmd_adopt_keys "$@" ;;
+    export-keys)  shift; cmd_export_keys "$@" ;;
     release-keys) shift; cmd_release_keys "$@" ;;
+    adopt-keys)   say "adopt-keys is gone."
+                  say "It moved ~/.ssh/*.pub into $REPO_SSH and linked them back, but that folder is"
+                  say "git-ignored, so the keys never travelled with the repo and nothing read them."
+                  say "  export-keys   copy public keys to ssh/pubkeys/ (the one export location)"
+                  say "  release-keys  undo an adopt-keys you already ran"
+                  exit 2 ;;
     user-conf)    shift; cmd_user_conf "$@" ;;
     verify)       shift; cmd_verify "$@" ;;
     test)         shift; cmd_test "$@" ;;

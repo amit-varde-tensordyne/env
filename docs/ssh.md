@@ -13,7 +13,7 @@
 | `ssh/config.d/*.conf` | **no** (git-ignored) | Your host files, plaintext |
 | `ssh/config.d/*.conf.gpg` | yes | The published, encrypted form of a host file ([Privacy](privacy.md)) |
 | `ssh/pubkeys/*.pub` | yes | Public keys published on purpose, one file per key, named `<user>.<host>.<label>.pub` ([Privacy](privacy.md)) |
-| `ssh/*.pub` | no (git-ignored) | A different thing: per-machine keys **moved** here by `/env-ssh adopt-keys` and linked back from `~/.ssh`. Nothing reads these |
+| `ssh/*.pub` | no (git-ignored) | Leftovers from the removed `/env-ssh adopt-keys`, which moved keys here and linked them back from `~/.ssh`. Nothing reads these; `/env-ssh release-keys` puts them back |
 | `.ssh/perms.sh` | yes | `~/.ssh` permission report; `~/.ssh/perms.sh --verify` / `--fix` |
 
 `ssh/config` reads its files in this order:
@@ -65,7 +65,8 @@ The skill always checks `~/.ssh` permissions first, then asks which tasks to run
 | Report how `~/.ssh` is wired, and which Includes exist | `status` |
 | Link `~/.ssh/config` and `~/.ssh/config.d` to the repo | `link-config [--apply]` |
 | Link only `~/.ssh/config.d` (used by `setup-env.sh`) | `link-conf-d [--apply]` |
-| Move public keys into the repo per-machine / undo | `adopt-keys` / `release-keys [--apply]` |
+| Copy public keys to `ssh/pubkeys/` (runs `scripts/export-ssh-pub.sh`) | `export-keys [name.pub ...] [--apply]` |
+| Undo an old `adopt-keys`: leftover links back to real files at 644 | `release-keys [name.pub ...] [--apply]` |
 | Set your user and key (`local.conf`) | `user-conf --user U --key K [--hosts P] [--apply]` |
 | Archive old backups and `known_hosts.*` | `cleanup [--keep N] [--delete] [--apply]` |
 | Show what ssh resolves / test a login | `verify [host]` / `test <host>` |
@@ -127,8 +128,37 @@ fingerprint does not match. `~/.ssh/perms.sh --verify` reports the modes
 afterwards and `--fix` corrects them.
 
 `setup-env.sh --authorize-keys` appends `ssh/pubkeys/*.pub` to
-`~/.ssh/authorized_keys`. The git-ignored `ssh/*.pub` that `/env-ssh adopt-keys`
-writes is a separate, per-machine thing and is deliberately not authorized.
+`~/.ssh/authorized_keys`.
+
+`/env-ssh export-keys` is the same export from inside the skill: it runs this
+script, so there is one implementation of the naming, the comment scrub and the
+"never stage, never commit" rule.
+
+### The removed `adopt-keys`
+
+`/env-ssh adopt-keys` used to **move** `~/.ssh/*.pub` into `ssh/` and symlink
+them back. `ssh/*.pub` is git-ignored, so those keys never travelled with the
+repo, and once `ssh/pubkeys/` became the one export location nothing read them
+either. What the command did leave was a `~/.ssh` that breaks the moment that
+checkout is moved, renamed or pruned - a dangling `~/.ssh/id_ed25519.pub` is
+enough to break `ssh-copy-id`, and tools such as `gcloud` and the 1Password
+agent read those files too. The command is gone; running it now refuses and
+names `export-keys`.
+
+If you ran it, `/env-ssh status` lists the leftover links and
+`/env-ssh release-keys --apply` undoes them: each key becomes a regular file in
+`~/.ssh` again at mode 644, and the repo copy goes. `adopt-keys` moved the file
+with whatever mode it had, so this is also how a key stuck at 600 gets fixed.
+
+A link whose target is already gone cannot be recovered - the only copy went
+with that checkout. `release-keys` says so and prints the way back:
+
+```
+ssh-keygen -y -f ~/.ssh/<key> > ~/.ssh/<key>.pub && chmod 644 ~/.ssh/<key>.pub
+```
+
+`ssh/*.pub` stays git-ignored: it still guards those leftovers, and anything
+dropped there by hand.
 
 Prefer a separate key per account: one public key reused everywhere lets anyone
 correlate your accounts. See [Privacy](privacy.md).
