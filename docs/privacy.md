@@ -176,8 +176,13 @@ values, and read the diff before you merge the pull request that adds a key.
 
 `setup-env.sh --authorize-keys` appends `ssh/pubkeys/*.pub` to
 `~/.ssh/authorized_keys`. It is off by default because it grants login to
-whoever holds the matching private keys. The git-ignored `ssh/*.pub` that
-`/env-ssh adopt-keys` writes is per-machine and is deliberately not authorized.
+whoever holds the matching private keys.
+
+`ssh/pubkeys/` is the only path into that list, and `scripts/export-ssh-pub.sh`
+(or `/env-ssh export-keys`, which runs it) is the only thing that writes there.
+The skill's old `adopt-keys` wrote the git-ignored `ssh/*.pub` instead, so a key
+could be "in the repo" and never be published or authorized; that command is
+gone and `/env-ssh release-keys` undoes it. See [SSH](ssh.md#the-removed-adopt-keys).
 
 ## If something did get committed
 

@@ -246,6 +246,13 @@ jobs:
       - name: ssh public keys export to ssh/pubkeys
         run: ./tests/test-export-ssh-pub.sh
 
+      # The env-ssh skill used to MOVE ~/.ssh/*.pub into the git-ignored
+      # <env>/ssh/ and link them back, so the keys never travelled with the repo
+      # and nothing read them. export-keys copies through the one exporter;
+      # release-keys still undoes an adopt-keys someone already ran.
+      - name: env-ssh export-keys copies, release-keys undoes adopt-keys
+        run: ./tests/test-env-ssh-keys.sh
+
       # An overlay repo keeps env as a submodule, whose .git is a file.
       - name: env-doctor tells a clone, a submodule and a copy apart
         run: ./tests/test-doctor-repo-kind.sh

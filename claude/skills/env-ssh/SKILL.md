@@ -1,6 +1,6 @@
 ---
 name: env-ssh
-description: Interactively manage SSH config through the env repo - always checks and fixes ~/.ssh permissions first, then can check status, clean up old config backups and known_hosts.old files, link ~/.ssh/config to <env>/ssh/config and ~/.ssh/config.d to <env>/ssh/config.d (migrating an old real config.d folder), move public keys (*.pub) into <env>/ssh/ and link them back (or undo that), write per-machine user/key settings to the git-ignored <env>/ssh/config.d/local.conf, add or edit a host (one config.d/<host>.conf per host, each Included by name from ssh/config), verify what ssh will actually use, and test a login. Asks before every change and backs up whatever it replaces. Use when the user says "/env-ssh", "fix my ssh config", "my ~/.ssh/config link is broken", "move my ssh keys into the env repo", "link my pub keys", "add an ssh host", "which key/user will ssh use for X", "ssh to my host uses the wrong key", or wants to undo or audit how ~/.ssh is wired to the repo.
+description: Interactively manage SSH config through the env repo - always checks and fixes ~/.ssh permissions first, then can check status, clean up old config backups and known_hosts.old files, link ~/.ssh/config to <env>/ssh/config and ~/.ssh/config.d to <env>/ssh/config.d (migrating an old real config.d folder), copy public keys (*.pub) to <env>/ssh/pubkeys/ with the repo's one exporter (and undo an old adopt-keys that moved them into <env>/ssh/ and linked them back), write per-machine user/key settings to the git-ignored <env>/ssh/config.d/local.conf, add or edit a host (one config.d/<host>.conf per host, each Included by name from ssh/config), verify what ssh will actually use, and test a login. Asks before every change and backs up whatever it replaces. Use when the user says "/env-ssh", "fix my ssh config", "my ~/.ssh/config link is broken", "export my ssh public keys", "put my pub keys in the repo", "my ~/.ssh/id_rsa.pub is a broken link", "add an ssh host", "which key/user will ssh use for X", "ssh to my host uses the wrong key", or wants to undo or audit how ~/.ssh is wired to the repo.
 argument-hint: "[status | link | keys | unkeys | user | host <name> | cleanup | verify [host] | test <host>]"
 ---
 
@@ -18,7 +18,8 @@ confirmed, and reversible.
 | `<env>/ssh/config.d/` | - | `~/.ssh/config.d` links here |
 | `<env>/ssh/config.d/local.conf` | no | The user's `User` / `IdentityFile`; Included **first**, so it wins |
 | `<env>/ssh/config.d/<host>.conf` | yes | One file per host: `Host`, `HostName`, shared options only |
-| `<env>/ssh/*.pub` | no | Public keys, linked back from `~/.ssh` |
+| `<env>/ssh/pubkeys/*.pub` | yes | The one place exported public keys live, named `<user>.<host>.<label>.pub`. Written **only** by `scripts/export-ssh-pub.sh` |
+| `<env>/ssh/*.pub` | no | Leftovers from the removed `adopt-keys`. Nothing reads these; `release-keys` puts them back |
 
 Rules to keep in mind:
 - `ssh/config` uses one explicit `Include config.d/<file>` line per file, never
@@ -62,7 +63,7 @@ This skill is interactive. Ask with **AskUserQuestion** at each decision point:
   choosing keys or tasks.
 - If AskUserQuestion is unavailable, print a numbered list, mark the
   recommendation, and wait.
-- An argument picks the task directly (`keys` = adopt-keys, `unkeys` =
+- An argument picks the task directly (`keys` = export-keys, `unkeys` =
   release-keys, `user` = user-conf, `link` = link-config, `cleanup` = cleanup);
   skip the task menu then.
 
@@ -94,9 +95,11 @@ bash "$S" status
 Summarise it in a few lines: is `config` linked to the repo, missing, broken, or
 the user's own file; is `config.d` linked to the repo or still an old real
 folder; which Includes are present or `MISSING`, and any `NOT INCLUDED` file in
-`config.d/`; which `.pub` files are regular files, linked to the repo,
-or broken links; whether every `.pub` has its private key; whether `ssh/*.pub`
-is git-ignored; whether the repo config parses. Name each problem you see.
+`config.d/`; which keys are already exported to `ssh/pubkeys/`; any `.pub` in
+`SSH_HOME` still linking into `<env>/ssh/` (a leftover from the removed
+`adopt-keys`, and broken if that checkout has moved); whether every `.pub` has
+its private key; whether `ssh/pubkeys/*.pub` is tracked and `ssh/*.pub` ignored;
+whether the repo config parses. Name each problem you see.
 
 ## 2. Pick tasks
 
@@ -105,12 +108,12 @@ Ask (multiSelect) which to do, pre-recommending the ones status shows are needed
 | Task | Recommend when |
 |---|---|
 | Link `~/.ssh/config` and `~/.ssh/config.d` to the repo | either is missing, broken, a real folder/file, or a link to an old repo path |
-| Move public keys into the repo and link them back | any `.pub` in `SSH_HOME` is a regular file |
+| Export public keys to `ssh/pubkeys/` | a `.pub` in `SSH_HOME` has no matching file in `ssh/pubkeys/` |
 | Set my remote username and key (`local.conf`) | file missing, its key file missing, or it sets `IdentityFile` under `Host *` |
 | Add or edit a host (`config.d/<host>.conf`) | user mentioned a host, or status shows a `NOT INCLUDED` file |
 | Clean up old backups and `known_hosts.*` files | status reports any (do it after the other tasks, since they create backups) |
 | Verify / test a host | always useful last |
-| Undo: move public keys back to `~/.ssh` | only if the user asks |
+| Undo an old `adopt-keys` (keys back to `~/.ssh`) | status shows a leftover link into `<env>/ssh/`, or the user asks |
 
 ## 3. Do each task: dry run → confirm → apply
 
@@ -121,7 +124,7 @@ Every change command is a **dry run by default**. For each task:
 3. Run the same command with `--apply`.
 4. **If it fails with "Operation not permitted"**, the sandbox is blocking writes
    to `~/.ssh`. Don't look for a way around it: give the user the exact command
-   in a `bash` block, e.g. `bash "<S>" adopt-keys --apply`, wait for them to run
+   in a `bash` block, e.g. `bash "<S>" export-keys --apply`, wait for them to run
    it, then re-run `status` to confirm.
 
 ### Link config
@@ -141,25 +144,52 @@ replace it by default. Offer `Add 'Include <REPO_CFG>' at the top (Recommended)`
 file yourself (backup first): `Include` must be the first line, because an
 `Include` after a `Host` block only applies inside that block.
 
-### Move public keys into the repo
+### Export public keys to `ssh/pubkeys/`
 
 ```bash
-bash "$S" adopt-keys [name.pub ...] [--apply]   # no names = every regular .pub
+bash "$S" export-keys [name.pub ...] [--apply]   # no names = every *.pub in SSH_HOME
 ```
-Ask which keys (multiSelect, all regular `.pub` files preselected in the
-recommendation). Never touch private keys. If status shows `ssh/*.pub` is not
-git-ignored, ask: `Keep them out of git - add ssh/*.pub to .gitignore
-(Recommended)` · `Commit them` - public keys aren't secret, but the repo is
-shared with other users, who shouldn't get this person's keys.
+This forwards to the repo's `scripts/export-ssh-pub.sh`, which is the only thing
+that writes `ssh/pubkeys/`. It **copies**: `~/.ssh` is left exactly as it was,
+and no key is ever moved or replaced by a link. Each key lands at
+`ssh/pubkeys/<user>.<host>.<label>.pub`, and the comment inside the file is
+replaced by that same stem, so an original `user@host` comment never reaches the
+repo. Pass `--user`/`--host` through if the defaults (`$USER`, `hostname -s`)
+are wrong.
 
-Mention: tools that regenerate a key (e.g. `gcloud` rewriting
-`google_compute_engine.pub`) may replace the link with a regular file; re-run
-`/env-ssh keys` if so.
+Ask which keys (multiSelect, keys with no file in `ssh/pubkeys/` preselected).
+Never touch private keys.
 
-### Undo key move
+Say this before applying, because it is the part people miss: **`ssh/pubkeys/`
+is tracked and this repo is public.** The script stages and commits nothing, so
+nothing is published until a pull request adds the file - but the file name
+itself carries the login name and the short hostname. If the user does not want
+that, offer `--user`/`--host` with values they choose.
+
+`setup-env.sh --authorize-keys` appends exactly these files to
+`~/.ssh/authorized_keys`, so exporting a key is how it reaches other machines.
+
+### Undo an old `adopt-keys`
+
+`adopt-keys` is gone: it moved `~/.ssh/*.pub` into the git-ignored `<env>/ssh/`
+and linked them back, so the keys never travelled with the repo, nothing read
+them, and `~/.ssh` broke whenever that checkout moved. Running it now refuses
+and names its replacements.
+
+Anyone who ran it still has those links, and `status` lists them. Undo with:
 
 ```bash
-bash "$S" release-keys [name.pub ...] [--apply]
+bash "$S" release-keys [name.pub ...] [--apply]   # no names = every leftover
+```
+The key becomes a regular file in `SSH_HOME` again at mode 644 (`adopt-keys`
+moved it with whatever mode it had, which could be 600) and the repo copy goes.
+
+If the link is already **broken** because that checkout was moved or deleted,
+the file is gone and this cannot recover it. It says so and prints the
+regeneration command; run that instead, then export the key properly:
+
+```bash
+ssh-keygen -y -f ~/.ssh/<key> > ~/.ssh/<key>.pub && chmod 644 ~/.ssh/<key>.pub
 ```
 
 ### Username and key (`local.conf`)
