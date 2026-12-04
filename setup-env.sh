@@ -41,7 +41,7 @@
 #              ~/.ssh/perms.sh; decrypts each published ssh/config.d/*.conf.gpg
 #              to its git-ignored plaintext (needs a terminal, or
 #              SSH_CONFIG_PASS_FILE). With --authorize-keys it also appends
-#              .ssh/keys/*.pub to ~/.ssh/authorized_keys
+#              ssh/pubkeys/*.pub to ~/.ssh/authorized_keys
 #   claude     Links ~/.claude/settings.json and claude/skills/* (not needed when
 #              ~/.claude is a symlink to the repo's claude/ folder). settings.json
 #              enables terminal Code Mode by default; see docs/claude-code.md
@@ -92,9 +92,10 @@
 #                    moved to <path>.bak-<timestamp> - but every Python and Node
 #                    version has to be rebuilt. Without this flag those five are
 #                    skipped. The menu asks for it in red instead
-#   --authorize-keys Append .ssh/keys/*.pub to ~/.ssh/authorized_keys in the ssh
+#   --authorize-keys Append ssh/pubkeys/*.pub to ~/.ssh/authorized_keys in the ssh
 #                    step. Off by default: it grants login to whoever holds the
-#                    matching private keys
+#                    matching private keys. Create those files with
+#                    scripts/export-ssh-pub.sh
 #   --list-steps     Print the step names and exit
 #   -h, --help       Show this help
 #

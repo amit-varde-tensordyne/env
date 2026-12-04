@@ -1244,15 +1244,19 @@ ssh_decrypt_hosts() {
 # With --authorize-keys, append the repo's published public keys to
 # ~/.ssh/authorized_keys so this machine accepts logins signed by them.
 # Off by default: it grants access, so it should never be a side effect.
+#
+# ssh/pubkeys/ is the one place exported public keys live; scripts/export-ssh-pub.sh
+# writes it. Keys under ssh/*.pub are a different thing: per-machine, git-ignored,
+# adopted by the env-ssh skill, and deliberately NOT authorized from here.
 ssh_authorize_keys() {
     [ "${AUTH_KEYS:-0}" -eq 1 ] || return 0
     local AK="$HOME/.ssh/authorized_keys" k blob n=0
     local -a pubs=()
-    for k in "$ENV_DIR"/.ssh/keys/*.pub; do [ -e "$k" ] && pubs+=("$k"); done
-    [ "${#pubs[@]}" -gt 0 ] || { warn "No .ssh/keys/*.pub to authorize."; return 0; }
+    for k in "$ENV_DIR"/ssh/pubkeys/*.pub; do [ -e "$k" ] && pubs+=("$k"); done
+    [ "${#pubs[@]}" -gt 0 ] || { warn "No ssh/pubkeys/*.pub to authorize. Create them with scripts/export-ssh-pub.sh"; return 0; }
     # Default Y: you already opted in with --authorize-keys, and `confirm ... N`
     # would make the flag a no-op under -y.
-    confirm "Append ${#pubs[@]} public key(s) from .ssh/keys/ to $AK? This grants login to whoever holds the matching private keys." Y || {
+    confirm "Append ${#pubs[@]} public key(s) from ssh/pubkeys/ to $AK? This grants login to whoever holds the matching private keys." Y || {
         ok "Skipped authorized_keys."; return 0; }
     touch "$AK" 2>/dev/null || { warn "Cannot write $AK."; return 0; }
     for k in "${pubs[@]}"; do
