@@ -80,7 +80,7 @@ holds everything else you keep there.
 | `--tools LIST` | Dev tools to act on, e.g. `--tools gh,pyenv`, or the keywords `missing`, `installed`, `all` (names: `tools/install.sh --list`) |
 | `--tools-mode MODE` | `install` (default), `update` or `reinstall` for those tools ([details](#modes)) |
 | `--allow-destructive` | Let `--tools-mode reinstall` rebuild `pyenv`, `python`, `nvm`, `oh_my_zsh` and `homebrew` ([details](#reinstalling-and-what-it-costs)) |
-| `--authorize-keys` | In the `ssh` step, append `.ssh/keys/*.pub` to `~/.ssh/authorized_keys`. Off by default: it grants login to whoever holds the matching private keys |
+| `--authorize-keys` | In the `ssh` step, append `ssh/pubkeys/*.pub` to `~/.ssh/authorized_keys`. Off by default: it grants login to whoever holds the matching private keys. Create those files with `scripts/export-ssh-pub.sh` |
 | `--list-steps` | Print the step names |
 | `ENV_REPO`, `ENV_BRANCH`, `ENV_DIR` | Environment overrides for the repo, branch and location. The committed defaults live in `env.conf` |
 | `SSH_CONFIG_PASS_FILE` | File holding the gpg passphrase for `ssh/config.d/*.conf.gpg`, for runs with no terminal ([Privacy](privacy.md#ssh-host-config)) |
@@ -93,7 +93,7 @@ holds everything else you keep there.
 | `.env.host` (`host`) | Creates per-machine paths (`WORK`, `DL`, `DOCS`, `EDITOR_APP`) |
 | Dotfiles (`dotfiles`) | Installs the portable `~/.zshrc`, `~/.bashrc` and `~/.cshrc` as copies, never links, since the next step appends to `~/.zshrc`. Each sources its own `~/.<name>.local` last, which is where employer and machine settings go and is never committed. An existing file that differs is only replaced if you say so, and is backed up first. Then writes the [dotfile-variant block](#your-own-dotfile-variants) into each of those rc files. Also optional (default no): links `~/.vimrc` and creates `~/.gitconfig` from the template, each only when you have none |
 | Shell (`shell`) | Adds `source <repo>/env.sh` to `~/.zshrc`, `~/.bashrc` or `~/.bash_profile`. Runs after `dotfiles` for that reason |
-| SSH (`ssh`) | Links `~/.ssh/config` to `ssh/config` and `~/.ssh/config.d` to `ssh/config.d`; writes your user/key to `ssh/config.d/local.conf` (git-ignored); links `~/.ssh/perms.sh`; decrypts each published `ssh/config.d/*.conf.gpg` to its git-ignored plaintext, and warns when `ssh/config` has no `Include` line for the result. With `--authorize-keys`, also appends `.ssh/keys/*.pub` to `~/.ssh/authorized_keys` ([Privacy](privacy.md#ssh-host-config)) |
+| SSH (`ssh`) | Links `~/.ssh/config` to `ssh/config` and `~/.ssh/config.d` to `ssh/config.d`; writes your user/key to `ssh/config.d/local.conf` (git-ignored); links `~/.ssh/perms.sh`; decrypts each published `ssh/config.d/*.conf.gpg` to its git-ignored plaintext, and warns when `ssh/config` has no `Include` line for the result. With `--authorize-keys`, also appends `ssh/pubkeys/*.pub` to `~/.ssh/authorized_keys` ([Privacy](privacy.md#ssh-host-config)) |
 | Claude Code (`claude`) | Links `claude/settings.json`, every skill in `claude/skills/` and the `gu-common` helper they share into `~/.claude` (or uses a `~/.claude` → `claude/` symlink). Shared settings enable [Code Mode](claude-code.md) in terminal `claude` by default |
 | Cursor (`cursor`) | Runs `cursor-sync apply` (settings link, extensions) and warns if Cursor will start in Agents mode ([details](cursor.md)) |
 | Tools (`tools`) | Pick from a numbered menu: `m` missing, `u` update installed, `a` reinstall all, `0` none, or tools by number or name. Or pass `--tools` with `--tools-mode`. Nothing changes unless you choose it ([details](#tools)) |
@@ -302,6 +302,12 @@ Swap `shellcheck ...` for `bash -n "${rec#* }"` to run the other gate.
 - `tests/test-backup-names.sh` — two backups of one file in the same second get
   `.bak-<timestamp>` and `.bak-<timestamp>-1`, so the second never overwrites
   the first (`backup()` and `link_to()` in `lib/common.bash`)
+- `tests/test-export-ssh-pub.sh` — `scripts/export-ssh-pub.sh` writes exactly one
+  file per key at `ssh/pubkeys/<user>.<host>.<label>.pub`, scrubs the original
+  `user@host` comment, never reads or writes a private key, sanitizes every field
+  so the three can be split apart again, reports `unchanged` on a re-run and
+  `updated` for a rotated key, skips a file that is not a public key, and refuses
+  the old bare label argument instead of writing it as a `<user>` field
 - `tests/test-doctor-repo-kind.sh` — `env-doctor` reports a clone, a submodule
   (whose `.git` is a file) and a plain copy correctly, and does not take a copy
   inside another repo for a clone
