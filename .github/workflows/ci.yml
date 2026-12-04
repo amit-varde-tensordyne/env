@@ -240,6 +240,12 @@ jobs:
       - name: Same-second backups keep distinct names
         run: ./tests/test-backup-names.sh
 
+      # Exported public keys used to live in two places with two naming schemes,
+      # so a key could be exported and still never reach authorized_keys. One
+      # destination now, and the name says which machine holds the private half.
+      - name: ssh public keys export to ssh/pubkeys
+        run: ./tests/test-export-ssh-pub.sh
+
       # An overlay repo keeps env as a submodule, whose .git is a file.
       - name: env-doctor tells a clone, a submodule and a copy apart
         run: ./tests/test-doctor-repo-kind.sh
