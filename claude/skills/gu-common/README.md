@@ -29,7 +29,7 @@ run it, the output stays plain `|` rows. `GU_COLOR=always|never` or `NO_COLOR=1`
 | /gu-status, /gu-status-all | status of a repo, or of every repo and submodule | `ws` |
 | /gu-update, /gu-update-all | safely update this repo, named repos, or all | `ws --plan`, `update` |
 | /gu-lock, /gu-unlock (+ `-all`) | freeze or unfreeze repos | `lock`, `unlock` (`lock --status`) |
-| /gu-push, /gu-push-all | commit and push to the right branch | `ctx`, `readme`, `ws` |
+| /gu-push, /gu-push-all | commit and push to the right branch | `push`, `ctx`, `readme`, `ws` |
 | /gu-pr-create | open a PR (titled after its worktree) | `ctx`, `pr` |
 | /gu-pr-status, /gu-pr-status-all | PR and CI state, failure diagnosis | `prs`, `pr`, `threads`, `ci` |
 | /gu-pr-feedback | address review comments, update, push | `pr`, `ctx`, `threads` |
@@ -55,10 +55,13 @@ a tree-wide sweep means something; `merge`, `pr-create`, `pr-feedback`, `pr-revi
 1. Create `cmd/<name>.sh`. Its first line is `#: <usage> - <summary>` (shown by `gu help`); it defines `main()` and uses
    `lib.sh` helpers: `resolve_repo`, `repos_from_args`, `gu_subcmd`, `ws_repos`, `submodules`, `branch`, `upstream`,
    `behind_ahead`, `default_branch`, `n_dirty`, `op_in_progress`, `lock_level`, `slug`, `fetch_all`,
-   `ghq` (a gh call with classified errors), `protected`, `JQ_CI`, `kv`.
+   `ghq` (a gh call with classified errors), `protected`, `JQ_CI`, `kv`, `gu_force`.
    If it can cover more than one repo, take its repos from `repos_from_args` (which handles `--all-repos`)
    and accept `--all-repos` in the flag loop; if it has verbs, route them through `gu_subcmd` so each has
-   a `--flag` spelling. Never add a short flag.
+   a `--flag` spelling. Never add a short flag: `-r` and `-f` are the only two, and a further one needs
+   CONVENTIONS.md changed first. Never parse `-f` yourself either - `bin/gu` strips it before your flag
+   loop runs; if your command asks something or has a git-level force, read `gu_force` and honour the hard
+   stops CONVENTIONS.md lists.
 2. Print `|` rows and `key: value` lines; `pretty.awk` makes them readable on a terminal, so don't add color in
    the command. Keep it bash 3.2-safe: no here-docs or here-strings, and no `set -u` with arrays. It must be read-only unless it's an action command.
 3. Reference it from the skill that needs it, and add it to the table above.

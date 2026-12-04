@@ -169,12 +169,34 @@ out=$(gu help)
 check "help documents --here"       "$(has "$out" "--here")" "$out"
 check "help documents the scope"    "$(has "$out" "--all-repos = every repo")" "$out"
 check "help documents verb flags"   "$(has "$out" "gu br --switch main")" "$out"
+check "help documents -f"          "$(has "$out" "--force-defaults")" "$out"
 
 echo "every multi-repo command accepts --all-repos"
 for c in "ws" "locks" "lock --status" "unlock --status" "worktree --list --rows" "worktree --cleanup -n" "worktree --reset"; do
   out=$(cd "$WORK/beta" && gu $c --all-repos)
   check "gu $c --all-repos" "$(lacks "$out" "unknown option")" "$out"
 done
+
+echo "-f is accepted by every command, so no invocation errors on it"
+# bin/gu strips it before the command's own flag loop, which is what makes this true for
+# the read-only commands that have nothing to force. Three failure modes are checked per
+# command, one per layer that would otherwise eat it: the flag loop (unknown option), the
+# scope parser (which would read -f as a repo name), and the dispatcher (as a command).
+for c in "ws" "locks" "lock --status" "unlock --status" "ctx --no-fetch --no-gh" \
+         "br --list --no-gh" "readme" "worktree --list --rows" "worktree --cleanup -n" \
+         "worktree --reset" "release" "branches --no-gh"; do
+  out=$(cd "$WORK/beta" && gu $c -f 2>&1)
+  check "gu $c -f"             "$(lacks "$out" "unknown option")" "$out"
+  check "  not read as a repo" "$(lacks "$out" "no such repo")" "$out"
+  check "  not read as a command" "$(lacks "$out" "unknown command")" "$out"
+done
+out=$(cd "$WORK/beta" && gu push --all-repos --message m 2>&1)
+check "gu push refuses --all-repos"  "$(has "$out" "one repo at a time")" "$out"
+check "  and names the skill"        "$(has "$out" "gu-push-all")" "$out"
+out=$(cd "$WORK/beta" && gu ws --force-defaults 2>&1)
+check "--force-defaults is the long spelling" "$(is "$(rows "$out")" 1)" "$out"
+out=$(cd "$WORK/beta" && gu -f ws 2>&1)
+check "-f before the command works too"       "$(is "$(rows "$out")" 1)" "$out"
 
 echo "skills: every -all twin exists, and only where a sweep means something"
 for s in status update lock unlock br worktree push pr-status fork-sync; do
@@ -196,6 +218,8 @@ conv=$(cat "$SK/gu-common/CONVENTIONS.md")
 check "it has a Scope section"   "$(has "$conv" '**Scope.**')"
 check "it has an Options section" "$(has "$conv" '**Options.**')"
 check "it names --all-repos"      "$(has "$conv" "--all-repos")"
+check "it names -f"               "$(has "$conv" "--force-defaults")"
+check "  with its hard stops"     "$(has "$conv" 'LOCKED')"
 
 echo
 echo "passed: $pass   failed: $fail"

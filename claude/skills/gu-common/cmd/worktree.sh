@@ -284,6 +284,9 @@ wt_remove() {
     shift
   done
   [ -n "$path" ] || die "usage: gu worktree remove <path> [--force] [--delete-branch]"
+  # -f takes --force (remove a dirty worktree). It never takes --delete-branch: that is a
+  # second target, not an answer, and /gu-br is where deleting a branch is decided.
+  gu_force && force=1
   top=$(wt_linked_top "$path") || exit 1
   if [ "$force" -eq 0 ] && [ -n "$(git -C "$top" status --porcelain --ignore-submodules=all)" ]; then
     die "REFUSED: $top has uncommitted changes (pass --force to remove it)"
@@ -378,6 +381,8 @@ wt_cleanup() {        # list the worktrees that are safe to delete; remove all, 
     esac
     shift
   done
+  # -f is the [a]ll answer to the prompt below, so it needs no terminal. --dry-run still wins.
+  [ "$dry" -eq 0 ] && gu_force && apply=1
   # Ask on a terminal (the dispatcher sets GU_TTY); GU_INTERACTIVE=1 forces it (tests feed stdin).
   if [ "$apply" -eq 0 ] && [ "$dry" -eq 0 ]; then
     if [ "${GU_INTERACTIVE:-}" = 1 ] || { [ "${GU_TTY:-}" = 1 ] && [ -t 0 ]; }; then ask=1; fi

@@ -287,6 +287,14 @@ Swap `shellcheck ...` for `bash -n "${rec#* }"` to run the other gate.
   throwaway repo and a local bare origin: that `gu branches` still prints exactly
   what `gu br list` does, and that every refusal (locked, mid-rebase, a branch a
   worktree holds, unmerged, protected, an open PR) changes nothing
+- `tests/test-gu-push.sh` — `gu push` and `bin/gu-push` against a throwaway repo,
+  a local bare origin and a second clone that stands in for someone else: a real
+  commit and first push, that an untracked file is never committed unless named,
+  the push-only path for a commit that is already made, a fast-forward when the
+  branch is behind, a rebase when it has diverged, and every refusal checked
+  twice (the default branch, no message, a locked repo, mid-cherry-pick, a secret
+  in the diff, a README gap, an unpushed submodule, `--all-repos`) — that it says
+  so, and that neither the repo nor the origin moved
 - `tests/test-gu-submodule-sync.sh` — submodule depth of `gu update --ff` against
   three repos deep (top → sub → nested) with `file://` origins: depth `0` (the
   default) touches none, `1` the repo's own, `-1` every level, each spelling of

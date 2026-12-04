@@ -30,6 +30,9 @@
 #                 --all-repos is the same flag, spelled as `gu` spells it.
 #   -n, --dry-run Fetch and show the plan; change nothing
 #   -y, --yes     Don't ask before updating
+#   -f, --force-defaults
+#                 The same as -y, spelled the way every gu command spells it. `gu update`
+#                 refuses rather than asks, so there is nothing else for -f to force here.
 #   -h, --help    Show this help
 #
 # ENVIRONMENT VARIABLES:
@@ -95,6 +98,7 @@ while [[ $# -gt 0 ]]; do
         -a|--all|--all-repos) all=1 ;;
         -n|--dry-run) dry_run=1 ;;
         -y|--yes)     yes=1 ;;
+        -f|--force-defaults) yes=1 ;;   # the kit-wide "don't ask me" flag; update forces nothing
         -*)           err "unknown option: $1 (see -h)"; exit 1 ;;
         *)            repos+=("$1") ;;
     esac

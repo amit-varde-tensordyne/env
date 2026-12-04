@@ -31,7 +31,8 @@
 #   provably in the default branch - an ancestor of it, or the head of a merged PR. That is
 #   the same rule and the same code (wt_merge_note) `gu worktree remove --delete-branch`
 #   uses, including its reason for reaching for -D: -d cannot see a squash merge.
-#   Anything unproven is kept until --force. --remote also deletes it on origin and needs
+#   Anything unproven is kept until --force (or -f, which answers --yes too but never
+#   supplies --remote). --remote also deletes it on origin and needs
 #   --yes; it is refused for a protected branch and for one with an open PR, because
 #   deleting a PR's head branch closes the PR.
 #   Never the default branch, the branch HEAD is on, or one a worktree holds.
@@ -61,34 +62,11 @@ br_slug_hint() {      # $1 verb. -R is gh's spelling of a GitHub repo, not a loc
   die "br $1: -R is the GitHub --repo of gu pr|prs|ci|threads. For a local repo: gu br $1 ... --repo <name|path>"
 }
 
-br_precheck() {       # $1 top. REFUSED + exit 2 when this repo must not change refs.
-  local top="$1" lv op
-  lv=$(lock_level "$top")
-  if [ -n "$lv" ]; then
-    echo "REFUSED: locked ($lv) - /gu-unlock first"
-    exit 2
-  fi
-  op=$(op_in_progress "$top")
-  if [ "$op" != - ]; then
-    echo "REFUSED: $op in progress"
-    echo "next: finish or abort it in $top first"
-    exit 2
-  fi
-  wt_lock_stale "$top"
-}
-
-br_git() {            # $1 top, rest: a git action. Sets BR_OUT and BR_RC; never dies.
-  local top="$1"; shift
-  BR_RC=0
-  BR_OUT=$(git -C "$top" "$@" 2>&1) || BR_RC=$?
-}
-
-br_blocked() {        # $1 the captured output -> 0 when it failed because we could not write
-  case "$1" in
-    *"Permission denied"*|*"Read-only file system"*|*"Operation not permitted"*|*"unable to write"*) return 0 ;;
-  esac
-  return 1
-}
+# lib.sh owns these three (gu push and gu worktree act on refs the same way); the local
+# names stay, so every call below reads as it did.
+br_precheck() { gu_precheck_refs "$1"; }
+br_git()      { gu_git "$@"; BR_OUT=$GU_OUT; BR_RC=$GU_RC; }
+br_blocked()  { gu_blocked "$1"; }
 
 # ---------- list ----------
 
@@ -375,6 +353,9 @@ br_delete() {
     fi
   fi
   [ -n "$names" ] || die "usage: gu br delete <branch>... [repo] [--repo R] [--remote --yes] [--force]"
+  # -f is "don't ask me": it answers --yes and takes --force. It never supplies --remote,
+  # which picks a target (the branch on origin, for everyone) rather than answering anything.
+  if gu_force; then yes=1; force=1; fi
   if [ "$remote" = 1 ] && [ "$yes" = 0 ]; then
     die "br delete: --remote also needs --yes; it deletes the branch on origin for everyone"
   fi

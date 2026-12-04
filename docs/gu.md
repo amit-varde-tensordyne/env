@@ -38,9 +38,17 @@ Every option is a `--long-flag`, and so is every verb: `gu br --switch main`, `g
 `gu worktree --cleanup`, `gu lock --status`, `gu prs --mine`. The positional verbs (`gu br list`,
 `wt list`, `gu fork status`) still work and always will, so nothing you have typed before breaks.
 `gu prs` is the one place where a verb could not become its own name: `repo` would collide with
-`--repo owner/name`, so that one is `--here`. There is one short alias in the whole kit, `-r` for
-`gu update --recursive <depth>` (how many levels of submodules to update); `--recursive` is the
-spelling used everywhere else.
+`--repo owner/name`, so that one is `--here`.
+
+There are two short flags in the whole kit. `-r` is `--recursive` (`gu update -r <depth>`, how many
+levels of submodules to update; `gu lock`/`gu unlock` take it too), and `--recursive` is the spelling
+used everywhere else. `-f` is `--force-defaults`: "don't ask me" - take the recommended default for
+every decision, and the git-level force where a command has one. **Every** command accepts `-f`,
+including the read-only ones that have nothing to force, so no invocation ever errors on it; `gu` strips
+it and exports `GU_FORCE=1`, and `GU_FORCE=1` in your environment is the same as passing it. It answers
+questions, not refusals: a locked repo, an operation in progress, a protected branch, a secret finding,
+a README gap, an unpushed submodule and a conflict all still stop, and it never invents a commit message
+or a branch name.
 
 ## Output
 
@@ -73,6 +81,7 @@ spelling used everywhere else.
 | `gu lock [repo...] [--all-repos] [--status] [--level git\|files\|full]` | `gu-lock`, `gu-lock-all` | Lock repos against accidental commits, branch switches, pulls and pushes (fetch still works). `--status` is the `locks` report |
 | `gu unlock [repo...] [--all-repos]` | `gu-unlock`, `gu-unlock-all` | Undo `lock` exactly |
 | `gu locks [repo...] [--all-repos]` | `gu-locks`, `gu-locks-all` | Which repos and submodules are locked, since when and why. The same report as `gu lock --status` |
+| `gu push [repo] [--message TEXT]... [--branch NAME] [--path P]... [--staged-only] [--sync rebase\|merge\|none] [--to-default] [--no-fetch] [--dry-run]` | (none; `gu-push` is a command of its own) | Commit the working tree and push it to a safe branch. Fast-forwards a branch that is behind before committing, creates `--branch` from HEAD carrying the work, stages only tracked changes unless a path is named, and refuses rather than guesses: the default or a protected branch, a locked repo, an operation in progress, `upstream GONE`, a secret in the staged diff, a README gap on the default branch, a submodule whose gitlink this commit would record with unpushed commits, and a diverged branch without `--sync` (or `-f`). `--dry-run` prints the plan and changes nothing. Exit: 0 done, 1 bad usage, 2 refused, 4 needs you (sandbox or auth), 5 conflict |
 | `gu readme [range] [--staged] [repo]` | `gu-readme` | README/docs check for a change: `MISSING` (new names not documented), `STALE` (removed names still mentioned), `BROKEN` links |
 | `gu release [repo]` | `gu-release` | Last tag, what merged since, grouped release notes and the suggested next version |
 | `gu auth` | `gu-auth` | gh and git authentication: accounts, token state, scopes, credential helper, with a diagnosis |
@@ -91,6 +100,7 @@ start from.
 | `/gu-status` | `gu-status` | `gu ws` (this repo) |
 | `/gu-status-all` | `gu-status-all` | `gu ws --all-repos` |
 | `/gu-update`, `/gu-update-all` | `gu-update`, `gu-update-all` | the `gu-update` command (not an alias of `gu`) |
+| `/gu-push` | `gu-push` | the `gu-push` command (not an alias of `gu`) |
 | `/gu-pr-status` | `gu-pr-status` | `gu prs --here` |
 | `/gu-pr-status-all` | `gu-pr-status-all` | `gu prs --mine` |
 | `/gu-pr-review` | `gu-pr-review` | `gu prs --review` |
@@ -106,9 +116,11 @@ start from.
 | `/gu-worktree-all` | `gu-worktree-all` | `gu worktree --list --all-repos --fetch --gh` |
 | `/gu-fork-sync` | `gu-fork-sync` | `gu fork --status` |
 
-`/gu-push`, `/gu-pr-create`, `/gu-pr-feedback` and `/gu-issues` have no alias:
-they mostly run `git` and `gh` actions. Their facts come from `gu-ctx`, `gu-pr`
-and `gu-threads`. Neither do `/gu-br-all`, `/gu-push-all` and `/gu-fork-sync-all`:
+`/gu-pr-create`, `/gu-pr-feedback` and `/gu-issues` have no alias: they mostly
+run `git` and `gh` actions. Their facts come from `gu-ctx`, `gu-pr` and
+`gu-threads`. `/gu-push` has `bin/gu-push`, a command of its own like
+`gu-update` (one confirmation, or none with `-f`), rather than an alias.
+Neither `/gu-br-all`, `/gu-push-all` nor `/gu-fork-sync-all` has one:
 each loops a single-repo command and decides per repo, which is the skill's job.
 
 ## Examples
@@ -143,6 +155,14 @@ gu-status-all
 
 ```bash
 gu-br --switch main
+```
+
+```bash
+gu-push -n
+```
+
+```bash
+gu-push -f -m "fix the login timeout"
 ```
 
 ## Notes
