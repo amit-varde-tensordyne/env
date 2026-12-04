@@ -12,8 +12,8 @@
 | `ssh/config.d/host.conf.template` | yes | Starting point for a new host file |
 | `ssh/config.d/*.conf` | **no** (git-ignored) | Your host files, plaintext |
 | `ssh/config.d/*.conf.gpg` | yes | The published, encrypted form of a host file ([Privacy](privacy.md)) |
-| `ssh/*.pub` | no (git-ignored) | Public keys moved here by `/env-ssh`, linked back from `~/.ssh` |
-| `.ssh/keys/*.pub` | yes | Public keys published on purpose, one file per key ([Privacy](privacy.md)) |
+| `ssh/pubkeys/*.pub` | yes | Public keys published on purpose, one file per key, named `<user>.<host>.<label>.pub` ([Privacy](privacy.md)) |
+| `ssh/*.pub` | no (git-ignored) | A different thing: per-machine keys **moved** here by `/env-ssh adopt-keys` and linked back from `~/.ssh`. Nothing reads these |
 | `.ssh/perms.sh` | yes | `~/.ssh` permission report; `~/.ssh/perms.sh --verify` / `--fix` |
 
 `ssh/config` reads its files in this order:
@@ -65,7 +65,7 @@ The skill always checks `~/.ssh` permissions first, then asks which tasks to run
 | Report how `~/.ssh` is wired, and which Includes exist | `status` |
 | Link `~/.ssh/config` and `~/.ssh/config.d` to the repo | `link-config [--apply]` |
 | Link only `~/.ssh/config.d` (used by `setup-env.sh`) | `link-conf-d [--apply]` |
-| Move public keys into the repo / undo | `adopt-keys` / `release-keys [--apply]` |
+| Move public keys into the repo per-machine / undo | `adopt-keys` / `release-keys [--apply]` |
 | Set your user and key (`local.conf`) | `user-conf --user U --key K [--hosts P] [--apply]` |
 | Archive old backups and `known_hosts.*` | `cleanup [--keep N] [--delete] [--apply]` |
 | Show what ssh resolves / test a login | `verify [host]` / `test <host>` |
@@ -99,11 +99,36 @@ or ssh will not read it.
 
 ## Keys
 
+`ssh/pubkeys/` is the one place exported public keys live. `./scripts/export-ssh-pub.sh`
+copies each `~/.ssh/*.pub` to `ssh/pubkeys/<user>.<host>.<label>.pub`, where
+`<user>` is your login name, `<host>` the short hostname and `<label>` the key's
+own file name, so `~/.ssh/id_rsa.pub` on host `mbp` becomes
+`ssh/pubkeys/amit.mbp.id_rsa.pub`. The name says which machine holds the matching
+private key. The comment inside the file is replaced by that same stem, so an
+original `user@host` comment never reaches the repo.
+
+The files are tracked, but the script never stages or commits: publishing a key
+is the deliberate act of opening a pull request that adds it.
+
+```
+./scripts/export-ssh-pub.sh --dry-run     # what it would write
+./scripts/export-ssh-pub.sh               # ~/.ssh/*.pub -> ssh/pubkeys/
+./scripts/export-ssh-pub.sh id_rsa.pub    # just one key
+```
+
+Re-running is safe: a key whose stored bytes already match is reported
+`unchanged`, and a rotated key is `updated` in place, since git holds the
+previous bytes.
+
 Private keys are never stored in this repo. `./scripts/install-ssh-keys.sh`
-matches each `.ssh/keys/*.pub` to a 1Password SSH Key item by fingerprint and
-writes the private half to `~/.ssh/id_<type>`, refusing anything whose
+matches each `ssh/pubkeys/*.pub` to a 1Password SSH Key item by fingerprint and
+writes the private half back to `~/.ssh/<label>`, refusing anything whose
 fingerprint does not match. `~/.ssh/perms.sh --verify` reports the modes
 afterwards and `--fix` corrects them.
+
+`setup-env.sh --authorize-keys` appends `ssh/pubkeys/*.pub` to
+`~/.ssh/authorized_keys`. The git-ignored `ssh/*.pub` that `/env-ssh adopt-keys`
+writes is a separate, per-machine thing and is deliberately not authorized.
 
 Prefer a separate key per account: one public key reused everywhere lets anyone
 correlate your accounts. See [Privacy](privacy.md).

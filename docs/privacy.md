@@ -100,7 +100,7 @@ moves.
 ```bash
 ./scripts/export-claude.sh                    # ~/.claude      -> _review/claude/
 ./scripts/export-dotfiles.sh                  # your rc files  -> _review/dotfiles/
-./scripts/export-ssh-pub.sh amit-varde        # ~/.ssh/*.pub   -> .ssh/keys/
+./scripts/export-ssh-pub.sh                   # ~/.ssh/*.pub   -> ssh/pubkeys/
 ```
 
 - `export-claude.sh` copies an allowlist only (`CLAUDE.md`, `settings.json`,
@@ -113,8 +113,10 @@ moves.
   `<name>.removed.txt` as a line number and a category — never the text of the
   line, since that file would otherwise hold the secret it just removed.
 - `export-ssh-pub.sh` is the one scrubber that writes into the repo, into
-  `.ssh/keys/`. It renames each key's comment to the file name, so a key's
-  `user@host` label does not leak, and never reads a private key.
+  `ssh/pubkeys/`. It renames each key's comment to the file name, so a key's
+  `user@host` label does not leak, and never reads a private key. It writes the
+  working tree only: it never stages or commits, so publishing a key is the
+  deliberate act of opening a pull request that adds it.
 
 Then read `_review/`, move what you want into `claude/` and `dotfiles/`, and run
 the scan.
@@ -154,19 +156,28 @@ Private keys stay in 1Password.
 ~/.ssh/perms.sh --verify              # add --fix to correct the modes
 ```
 
-It matches each `.ssh/keys/*.pub` to a 1Password SSH Key item **by fingerprint**,
-writes the private half to `~/.ssh/id_<type>` at mode 600, re-checks the
+It matches each `ssh/pubkeys/*.pub` to a 1Password SSH Key item **by fingerprint**,
+writes the private half to `~/.ssh/<label>` at mode 600, re-checks the
 fingerprint afterwards and refuses on a mismatch, overwrites its temporary file
 before deleting it, and leaves an existing key alone when the fingerprint
 already matches.
 
 Prefer a separate key per employer or account. One public key reused everywhere
-is a stable identifier that lets anyone correlate your accounts, and `.ssh/keys/`
-is public.
+is a stable identifier that lets anyone correlate your accounts, and
+`ssh/pubkeys/` is public.
 
-`setup-env.sh --authorize-keys` appends `.ssh/keys/*.pub` to
+**The file names carry your login name and machine name on purpose.**
+`ssh/pubkeys/<user>.<host>.<label>.pub` is what tells you which machine holds the
+matching private key, and that is the whole point of the layout — but it also
+publishes `$USER` and the short hostname to anyone who clones the repo, which the
+older `<label>-<alg>` names did not. `bin/env-scan` will not flag it: these are
+file names, not absolute paths. Pass `--user` and `--host` if you want different
+values, and read the diff before you merge the pull request that adds a key.
+
+`setup-env.sh --authorize-keys` appends `ssh/pubkeys/*.pub` to
 `~/.ssh/authorized_keys`. It is off by default because it grants login to
-whoever holds the matching private keys.
+whoever holds the matching private keys. The git-ignored `ssh/*.pub` that
+`/env-ssh adopt-keys` writes is per-machine and is deliberately not authorized.
 
 ## If something did get committed
 
