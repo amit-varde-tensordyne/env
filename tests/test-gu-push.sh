@@ -22,6 +22,12 @@ REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # would silently test a DIFFERENT checkout.
 export BU="$REPO"
 
+# Every repo here is created on the fly, submodule clones included, so the identity
+# is exported once rather than configured per repo: `git submodule add` clones into
+# <repo>/sub itself, and a CI runner with no global user.name made that commit die
+# with "empty ident name". Same line as tests/test-gu-fork.sh.
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+
 U="$REPO/claude/skills/gu-common/bin/gu"
 BIN="$REPO/bin/gu-push"
 TMP_BASE="${TMPDIR:-/tmp}"; TMP_BASE="${TMP_BASE%/}"
@@ -72,8 +78,6 @@ absent()    { if git -C "$DEMO" show-ref --verify --quiet "refs/heads/$1"; then 
 git init -q --bare -b main "$ORIGIN"
 mkdir -p "$DEMO"
 git -C "$DEMO" init -q -b main
-git -C "$DEMO" config user.email t@t
-git -C "$DEMO" config user.name t
 printf 'a\n' > "$DEMO/f"
 printf '# demo\n' > "$DEMO/README.md"
 git -C "$DEMO" add f README.md
@@ -82,8 +86,6 @@ git -C "$DEMO" remote add origin "$ORIGIN"
 git -C "$DEMO" push -q -u origin main
 git -C "$DEMO" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
 git clone -q "$ORIGIN" "$PEER"
-git -C "$PEER" config user.email t@t
-git -C "$PEER" config user.name t
 
 echo "1. gu help lists push"
 gu help
@@ -274,8 +276,6 @@ check "  origin/main is my HEAD"              "$(is "$(origin_of main)" "$(head_
 echo "18. a submodule with unpushed commits of its own stops the parent"
 git init -q --bare -b main "$T/sub.git"
 git clone -q "$T/sub.git" "$T/subwork"
-git -C "$T/subwork" config user.email t@t
-git -C "$T/subwork" config user.name t
 printf 's\n' > "$T/subwork/s"
 git -C "$T/subwork" add s
 git -C "$T/subwork" commit -q -m s
