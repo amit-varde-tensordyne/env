@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+# =============================================================================
+# File:        bin/gu-push
+# =============================================================================
+#
+# DESCRIPTION: Commit the working tree and push it to a safe branch
+#   Shows the plan first - the branch it would commit on, the files it would
+#   stage, the secret scan and the README check - then asks once, then commits
+#   and pushes. It refuses rather than guesses:
+#     the default or a protected branch without -b   a locked repo
+#     an operation in progress (rebase, merge, ...)  a detached HEAD
+#     an upstream that was deleted on origin         a secret in the diff
+#     a README/docs gap when pushing to the default branch
+#     a submodule whose gitlink this commit would record with unpushed commits
+#     a diverged branch, unless you say how to sync it
+#   Never stashes, resets, cleans, deletes a branch, passes --no-verify, or uses
+#   bare --force. With -f it may use --force-with-lease, and only after a rebase
+#   it performed in the same run.
+#
+#   One repo at a time: a single message cannot serve several. For every repo
+#   under $WORK with work to push, use the /gu-push-all skill.
+#
+#   The work is done by `gu push` - the same code the /gu-push skill uses.
+#
+# ARGUMENTS:
+#   repo          The repo to push: a folder name under $WORK, or a path.
+#                 Default: the repo you are in.
+#
+# OPTIONS:
+#   -m, --message TEXT   Commit message; repeatable, each one a further paragraph
+#   -F, --message-file PATH
+#                        Read the commit message from a file (git's own -F), for a
+#                        body too long to pass on the command line
+#   -b, --branch NAME    Commit on NAME instead of the current branch (created
+#                        from HEAD, carrying the uncommitted work)
+#       --path PATH      Stage exactly this path (repeatable). Without it, only
+#                        tracked changes are staged, never an untracked file
+#       --staged-only    Stage nothing; commit the index as it already stands
+#       --sync MODE      Diverged from upstream: rebase, merge or none
+#       --to-default     Allow the default branch, when it is not protected
+#   -n, --dry-run        Show the plan; change nothing
+#   -y, --yes            Don't ask before committing and pushing
+#   -f, --force-defaults -y, and pass -f to `gu push`: take the default for every
+#                        decision (tracked files only, rebase a diverged branch,
+#                        --force-with-lease after that rebase). The refusals
+#                        above still stop it
+#   -h, --help           Show this help
+#
+# ENVIRONMENT VARIABLES:
+#   WORK          Folder holding the repos (default: ~/work)
+#   GU_FORCE      1 is the same as passing -f, for every gu command in the shell
+#   GU_STATUS     1 also prints git status for the repo before it exits
+#
+# EXIT CODES:
+#   0 - Committed and pushed, or there was nothing to do
+#   1 - Bad arguments, no repo here, or no message and no terminal to ask on
+#   2 - Refused; nothing was pushed (the REFUSED line says why)
+#   4 - Needs you: sandbox or auth. The exact `! gu push ...` command is printed
+#   5 - Sync conflict: the commit is made and the rebase or merge is in progress
+#
+# USAGE:
+#   gu-push -m "fix the login timeout"        # the repo you are in
+#   gu-push -F /path/to/message                # a long message from a file
+#   gu-push -b fix/login -m "fix it"          # on a new branch
+#   gu-push -n                                # plan only
+#   gu-push -f -m "fix it"                    # no questions
+#   gu-push my-repo-1 -m "bump the pin"       # a repo under $WORK
+#
+# =============================================================================
+set -uo pipefail
+
+: "${BU:=$(cd "$(dirname "$(realpath "${BASH_SOURCE[0]}")")/.." && pwd)}"
+source "$BU/lib/common.bash"
+handle_help "$@"
+
+GU="$BU/bin/gu"
+dry_run=0 yes=0 force=0 repo="" args=()
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        -m|--message)   args+=(--message "${2:-}"); shift ;;
+        --message=*)    args+=(--message "${1#*=}") ;;
+        -F|--message-file) args+=(--message-file "${2:-}"); shift ;;
+        --message-file=*)  args+=(--message-file "${1#*=}") ;;
+        -b|--branch)    args+=(--branch "${2:-}"); shift ;;
+        --branch=*)     args+=(--branch "${1#*=}") ;;
+        --path)         args+=(--path "${2:-}"); shift ;;
+        --path=*)       args+=(--path "${1#*=}") ;;
+        --staged-only)  args+=(--staged-only) ;;
+        --sync)         args+=(--sync "${2:-}"); shift ;;
+        --sync=*)       args+=(--sync "${1#*=}") ;;
+        --to-default)   args+=(--to-default) ;;
+        --no-gh)        args+=(--no-gh) ;;
+        -n|--dry-run)   dry_run=1 ;;
+        -y|--yes)       yes=1 ;;
+        -f|--force-defaults) yes=1; force=1 ;;
+        -a|--all|--all-repos)
+                        err "one repo at a time: a single message cannot serve several."
+                        err "For every repo with work to push, use the /gu-push-all skill."
+                        exit 1 ;;
+        -*)             err "unknown option: $1 (see -h)"; exit 1 ;;
+        *)              [[ -n "$repo" ]] && { err "one repo at a time (got $repo and $1)"; exit 1; }
+                        repo="$1" ;;
+    esac
+    shift
+done
+
+# The plan is read-only, so it is safe to run before anything is decided. Its exit
+# code is passed through: a refusal at plan time is the same refusal either way.
+plan=$("$GU" push ${repo:+"$repo"} ${args[@]+"${args[@]}"} --dry-run 2>&1); rc=$?
+if [[ $rc -ne 0 ]]; then
+    printf '%s\n' "$plan"
+    exit "$rc"
+fi
+
+# Empty fields confuse BSD column, so fill them before aligning (as gu-update does).
+printf '%s\n' "$plan" | grep -v '^action|' | grep -v '|' || true
+printf '%s\n' "$plan" | grep '|' | awk -F'|' '{for(i=1;i<=NF;i++) if($i=="") $i="-"; print}' OFS='|' | column -t -s'|'
+
+if [[ $dry_run -eq 1 ]]; then
+    info "Dry run: nothing changed."
+    exit 0
+fi
+
+target=$(printf '%s\n' "$plan" | sed -n 's/^target: //p' | head -1)
+nfiles=$(printf '%s\n' "$plan" | grep -c '^stage|' || true)
+if [[ $yes -eq 0 ]]; then
+    if [[ ! -t 0 ]]; then
+        err "not a terminal; pass -y (or -f) to commit and push without asking"
+        exit 1
+    fi
+    read -r -p "Commit $nfiles file(s) and push to ${target:-the current branch}? [y/N] " ans
+    [[ "$ans" == [yY]* ]] || { info "Nothing changed."; exit 0; }
+fi
+
+out=$("$GU" push ${repo:+"$repo"} ${args[@]+"${args[@]}"} ${force:+-f} 2>&1); rc=$?
+printf '%s\n' "$out"
+if [[ $rc -ne 0 ]]; then
+    echo
+    info_bold "Nothing was pushed - the lines above say why:"
+    printf '%s\n' "$out" | grep -E '^(REFUSED|CONFLICT|NEEDS_USER|next):' | sed 's/^/  /' || true
+    exit "$rc"
+fi
+exit 0

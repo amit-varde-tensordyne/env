@@ -148,7 +148,8 @@ alias fu-unix2dos='fu-dos2unix --to-dos'                               # LF -> C
 # GIT - other names for bin/ commands
 # =============================================================================
 # gu (git utils): the command half of the /gu-* skills (docs/gu.md). gu-<command> runs
-# one command; gu-<skill> runs what the skill of that name looks at first. gu-update is its own command.
+# one command; gu-<skill> runs what the skill of that name looks at first. gu-update and
+# gu-push are commands of their own in bin/, not aliases, so they are not listed here.
 # Scope everywhere: no repo = the repo you are in, names = those, --all-repos = every repo under
 # $WORK (what the gu-<skill>-all aliases pass). Verbs are flags too: gu-br --switch main.
 alias gu-ws='gu ws'                                                    # Status of this repo (+ submodules); --all-repos for every repo
@@ -184,7 +185,8 @@ alias gu-locks-all='gu lock --status --all-repos'                      # Which o
 alias gu-worktree-all='gu worktree --list --all-repos --fetch --gh'    # Every worktree in every repo, with merged notes
 alias gu-pr-status-all='gu prs --mine'                                 # Your open PRs across every repo
 # /gu-br-all, /gu-push-all and /gu-fork-sync-all have no alias: they loop a single-repo command
-# per repo and decide per repo, which is the skill's job, not a shell alias's.
+# per repo and decide per repo, which is the skill's job, not a shell alias's. (/gu-push itself
+# has bin/gu-push, a command rather than an alias, for the same reason gu-update is one.)
 
 alias wt='gu worktree'                                                 # Worktrees: wt --list|--add|--move|--remove|--cleanup|--reset (docs/worktree-flow.md)
 alias wt-list='gu worktree --list --fetch --gh'                        # Every worktree of this repo, with merged / squash-merged notes

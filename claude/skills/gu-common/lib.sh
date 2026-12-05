@@ -81,6 +81,34 @@ gu_scope_flag() {     # $1 arg -> 0 when it is the scope flag
   case "$1" in --all-repos) return 0 ;; esac
   return 1
 }
+
+# Force defaults: `-f` (--force-defaults) means "don't ask me". Every command accepts it,
+# so no invocation ever errors on it, and bin/gu strips it before the command's own flag
+# loop sees it; a command that asks something reads GU_FORCE, never argv. It takes the
+# recommended default for each question and the git-level force where a command has one
+# (--force on br delete, worktree remove). It never passes a refusal: a locked repo, an
+# operation in progress, a protected branch, a secret finding, an unpushed submodule and a
+# conflict all still stop, and it never invents a commit message or a branch name.
+# CONVENTIONS.md states the whole rule; -f and -r are the only short flags in the kit.
+GU_FORCE="${GU_FORCE:-}"   # 1 when -f was passed (or exported); set by gu_take_force
+
+gu_force_flag() {     # $1 arg -> 0 when it is the force flag
+  case "$1" in -f|--force-defaults) return 0 ;; esac
+  return 1
+}
+gu_force() {          # 0 when the user asked for defaults; what commands test
+  [ "${GU_FORCE:-}" = 1 ]
+}
+gu_take_force() {     # args -> GU_FORCE, and GU_FORCEARGS (the args without the flag)
+                      # A literal -- ends the scan, so `--message -- -f` keeps its value.
+  local a done=0
+  GU_FORCEARGS=()
+  for a in "$@"; do
+    if [ "$done" = 0 ] && gu_force_flag "$a"; then GU_FORCE=1; continue; fi
+    [ "$a" = -- ] && done=1
+    GU_FORCEARGS+=("$a")
+  done
+}
 repos_from_args() {   # [--all-repos] [names/paths] -> REPOS array of toplevels, GU_SCOPE
   local r t all=0 names=()
   REPOS=()
@@ -357,6 +385,35 @@ fetch_error() {       # $1 logdir, $2 name -> first error line, empty if ok
 
 # gh wrapper: runs gh, classifies failures so callers/skills get one actionable line.
 #   exit 0 ok; 3 = classified failure (message on stderr: "gh: AUTH|SSO|NET|NOTFOUND: hint")
+# Acting on refs: the three things every action command (br, worktree, push) does the same
+# way, so the wording and the exit code cannot drift between them.
+gu_precheck_refs() {  # $1 top. REFUSED + exit 2 when this repo must not change refs.
+  local top="$1" lv op
+  lv=$(lock_level "$top")
+  if [ -n "$lv" ]; then
+    echo "REFUSED: locked ($lv) - /gu-unlock first"
+    exit 2
+  fi
+  op=$(op_in_progress "$top")
+  if [ "$op" != - ]; then
+    echo "REFUSED: $op in progress"
+    echo "next: finish or abort it in $top first"
+    exit 2
+  fi
+  wt_lock_stale "$top"
+}
+gu_git() {            # $1 top, rest: a git action. Sets GU_OUT and GU_RC; never dies.
+  local top="$1"; shift
+  GU_RC=0
+  GU_OUT=$(git -C "$top" "$@" 2>&1) || GU_RC=$?
+}
+gu_blocked() {        # $1 the captured output -> 0 when it failed because we could not write
+  case "$1" in
+    *"Permission denied"*|*"Read-only file system"*|*"Operation not permitted"*|*"unable to write"*) return 0 ;;
+  esac
+  return 1
+}
+
 ghq() {
   local out err rc
   err="$(mktemp "${TMPDIR:-/tmp}/gu.XXXXXX")"

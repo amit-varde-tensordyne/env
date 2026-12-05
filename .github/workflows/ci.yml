@@ -288,6 +288,13 @@ jobs:
       - name: gu scope and options
         run: ./tests/test-gu-scope.sh
 
+      # gu push commits and pushes, so every refusal is checked twice: that it says
+      # so, and that neither the repo nor the origin moved. Origin is a local bare
+      # repo and a second clone stands in for someone else, so the pushes, the
+      # fast-forward and the rebase are real without touching the network.
+      - name: gu push
+        run: ./tests/test-gu-push.sh
+
       # Submodule depth of `gu update --ff`: --recursive <depth> as a level count,
       # 0 (the default) through -1. Three repos deep with file:// origins, so a
       # nested submodule is really updated in the repo that records it.
