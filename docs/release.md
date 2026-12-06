@@ -7,10 +7,13 @@ This repo is consumed in three ways: cloned by `bootstrap.sh`, forked
 its own machine config on top. The third way needs a version to hold still,
 which is what a release is for.
 
-A release here is **one annotated tag plus one GitHub release**. There is no
-`VERSION` file, no `CHANGELOG` and no bump commit: git tags are the only
-version source of truth, so cutting a release changes no tracked file and
-there is nothing that can drift out of step with the tag.
+A release here is **one annotated tag plus one GitHub release**. Other repos
+pin the tag. Cutting a release also opens one pull request, `Release vX.Y.Z`,
+whose only change is [`CHANGELOG.md`](../CHANGELOG.md): the pull requests in
+this release, each with its title, number, link, merge date and the
+description copied from the pull request. The script waits until the required
+checks have finished, merges that pull request, and tags the merge commit.
+There is no `VERSION` file. The tag is still the version a pin checks.
 
 | I want to | Run |
 |---|---|
@@ -31,27 +34,42 @@ the release branch do not: they are `ENV_REPO` and `ENV_BRANCH` in
 ./create_release.sh -n
 ```
 
-That runs every gate and prints the version it would cut, the notes it
-generated and the exact `git tag`, `git push` and `gh release create` commands.
-It writes one file and touches nothing else (see
-[Where the state lives](#where-the-state-lives)). Then:
+That runs every gate and prints the version it would cut, the changelog, the
+notes, and the exact `git`, `gh pr` and `gh release create` commands. It writes
+the notes under `.git` and does not commit, push, or open the pull request
+(see [Where the state lives](#where-the-state-lives)). Then:
 
 ```bash
 ./create_release.sh
 ```
 
-It asks three times — before the tag, before the push, and before the release —
-and each answer defaults to carrying on except the push.
+It asks before the pull request, before the merge, before the tag, before the
+tag push, and before the GitHub release. Each answer defaults to carrying on
+except the tag push.
 
-The version comes from the pull requests merged since the last tag: a title or
-label saying `BREAKING` or `feat!:` is a major, `feat`/`add`/`new` or a
-`feature`/`enhancement` label is a minor, anything else is a patch. With no
-tags at all it uses `first_version` from `release.yaml`, so the first release is
-a deliberate choice rather than whatever the bump rules make of an empty
-history. Override it any time with `--version v1.4.0`.
+The version comes from the pull requests in this release. Pass them with
+`--pr 12, 34` (spaces and `#` are fine). With no `--pr`, the set is every
+pull request merged after the newest merged pull request titled
+`Release vX.Y.Z`. That pull request is not included. When the repo has never
+had one, the set is what it used to be: pull requests merged since the last
+tag, or all of them when there is no tag. A title or label saying `BREAKING`
+or `feat!:` is a major, `feat`/`add`/`new` or a `feature`/`enhancement` label
+is a minor, anything else is a patch. With no previous release it uses
+`first_version` from `release.yaml`. Override the version with
+`--version v1.4.0`.
 
-The notes are the same grouped draft `gu release` shows — Breaking, Features,
-Fixes, Other — and become both the tag message and the release body.
+`CHANGELOG.md` gets one section per release. Under Features (and under
+Breaking, Fixes and Other) each pull request is one line — title, `#number`,
+link, merge date — and the description under it, copied from the pull
+request's `What this changes`, `Summary`, `The feature` or `The bug` section.
+The tag message and the GitHub release body stay the grouped notes.
+
+`-y` answers the pull request, the merge, the tag and the GitHub release with
+yes. The tag push still stops unless `--allow-push` is given too. After the
+pull request is open the script polls until every required check has finished.
+A check that is still running does not hit a timeout. A failed check leaves
+the pull request open; a re-run waits on that same pull request instead of
+opening another.
 
 ### The gates, and why each is there
 
@@ -141,14 +159,13 @@ nobody watching has to say so explicitly:
 Everything is in git and on GitHub. There is no state file to corrupt, and
 nothing to clean up after a failure.
 
-The one exception is the generated notes, at
-`<git-common-dir>/env-release/notes-<tag>.md` — inside `.git` on purpose. It
-cannot be committed by accident, the scan can never see it, and a re-run after
-a half-finished release finds the same notes instead of asking GitHub again.
-Its presence is also what tells the script that *this machine* started a
-release that did not finish: a tag on origin with no GitHub release is
-otherwise just a tag somebody made — a `--tag-only` release, or one from before
-this script existed — and publishing a release for it would be inventing one.
+The generated notes, at `<git-common-dir>/env-release/notes-<tag>.md`, are
+inside `.git` on purpose. They cannot be committed by accident, the scan can
+never see them, and a re-run after a half-finished release finds the same notes
+instead of asking GitHub again. `pr-num-<tag>` in that same directory is the
+number of the release pull request this machine opened. An open pull request,
+or a merged one that was never tagged, is resumed from that file: a re-run
+does not open a second pull request.
 
 So if that file is gone, or the tag was pushed from another machine, a plain
 re-run will not pick the release up. Name it and it will:
@@ -180,8 +197,11 @@ finish only the rest.
 | README | Never fails | nothing | answer `n` and fix the docs, or `y` to carry on |
 | Version | A malformed `--version`, or one that is not newer than the last release | nothing | pass a different `--version` |
 | Notes | Empty notes, or you declined them | the notes file | edit it, re-run with `--notes-file <path>` |
-| Tag | `git tag` failed, or you declined | a local annotated tag | `git tag -d <tag>` undoes it completely — nothing has left the machine |
-| **Push** | You declined, or `-y` without `--allow-push` | the local tag; origin unchanged | run again and it resumes **at the push**. To abandon: `git tag -d <tag>` |
+| Pull request | You declined, or `gh pr create` failed | a local `release/vX.Y.Z` branch, maybe pushed | run again. If the branch is already pushed it opens the pull request and does not commit a second changelog |
+| Checks | A required check failed, or you stopped the wait | the pull request stays open | fix the check, or just run again. It waits on that same pull request. The wait has no timeout while a check is still running |
+| Merge | `gh pr merge` failed, or you declined | the pull request stays open | run again and it merges, then tags |
+| Tag | `git tag` failed, or you declined | the pull request is already merged; a local tag if `git tag` succeeded | `git tag -d <tag>` drops a local tag. The changelog on the default branch stays; the next step is still the tag |
+| **Push** | You declined, or `-y` without `--allow-push` | the local tag. The release pull request is already merged, so the default branch moved | run again and it resumes **at the tag push**. To abandon the tag: `git tag -d <tag>` |
 | Release | `gh release create` failed | the tag is on origin, no release | run again and it creates **only the release**. The exact `gh` command is in the message. If the notes file is gone, say `--version <tag>` |
 | Done | – | tag and release published, one line in `~/.setup-env.log` | a mistake after this point is fixed with the **next patch release** |
 

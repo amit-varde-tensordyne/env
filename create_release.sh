@@ -5,18 +5,20 @@
 # =============================================================================
 #
 # DESCRIPTION: Tag a release of this repo and publish it on GitHub.
-#   Annotated git tags are the only version source of truth here: there is no
-#   VERSION file and no bump commit, so a release changes no tracked file. It
-#   is one tag plus one GitHub release carrying notes built from the pull
-#   requests merged since the last tag.
+#   The version is still the annotated tag other repos pin. Cutting a release
+#   also writes CHANGELOG.md, on its own branch, and opens one pull request
+#   titled "Release vX.Y.Z". The script waits until the required checks have
+#   finished, merges that pull request, and only then tags the merge commit.
+#   A re-run finishes the same pull request instead of opening another.
 #
 #   Other repos consume a release by pinning this one as a git submodule at
 #   the tag. See bin/pin-env-repo.sh and docs/release.md.
 #
 #   Nothing happens until the repo is releasable: on the default branch, clean,
 #   exactly in sync with origin, the secret scan clean, the lint gates clean,
-#   and CI green on the very commit being tagged. Then it asks before the tag,
-#   again before the push, and again before the release.
+#   and CI green on the commit the release is cut from. Then it asks before the
+#   pull request, before the merge, before the tag, before the tag push, and
+#   before the GitHub release.
 #
 #   Pushing a tag is hard to undo, so the push is the point of no return and
 #   the one step -y cannot answer: an unattended run has to say --allow-push.
@@ -26,8 +28,13 @@
 #
 # OPTIONS:
 #   -v, --version TAG   Release this version (1.2.0 or v1.2.0). Default:
-#                       worked out from the pull requests merged since the
-#                       last tag, or first_version when there are no tags
+#                       worked out from the pull requests in this release, or
+#                       first_version when there is no previous release
+#       --pr N...       Include these pull requests (1, 2, 3 or 1 2 3).
+#                       Default: every pull request merged after the last
+#                       merged pull request titled "Release vX.Y.Z". With no
+#                       such pull request yet, the ones merged since the last
+#                       tag, which is all of them when there is no tag
 #   -y, --yes           Accept every default without prompting. Stops before
 #                       the push unless --allow-push is given as well
 #       --allow-push    Let a -y run push the tag and create the release
@@ -117,6 +124,8 @@ source "$_REL_DIR/lib/release-conf.bash"
 source "$_REL_DIR/claude/skills/gu-common/release-notes.bash"
 # shellcheck source=lib/release-tag.bash
 source "$_REL_DIR/lib/release-tag.bash"
+# shellcheck source=lib/release-pr.bash
+source "$_REL_DIR/lib/release-pr.bash"
 handle_help "$@"
 
 # confirm(), ask() and step() read these with no default, and setup_env_main -
@@ -152,6 +161,8 @@ SKIP_CI=0
 WAIT_CI=""
 SKIP_LINT=0
 SKIP_README=0
+WANT_PRS=""
+PR_NUM=""
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -172,6 +183,19 @@ while [ $# -gt 0 ]; do
         --no-wait-ci)  WAIT_CI=0 ;;
         --skip-lint)   SKIP_LINT=1 ;;
         --skip-readme) SKIP_README=1 ;;
+        --pr)
+            shift
+            [ $# -ge 1 ] || usage_err "--pr needs pull request numbers (1, 2, 3)"
+            while [ $# -gt 0 ]; do
+                case "$1" in
+                    -*) break ;;
+                esac
+                release_pr_take "$1" || usage_err "--pr needs pull request numbers, not \"$1\""
+                shift
+            done
+            [ -n "$WANT_PRS" ] || usage_err "--pr needs pull request numbers (1, 2, 3)"
+            continue
+            ;;
         --tag-only)    TAG_ONLY=1 ;;
         --list-gates)  LIST_GATES=1 ;;
         --list-config) LIST_CONFIG=1 ;;
@@ -400,8 +424,19 @@ else
         consider_tag "$t" && break
     done
 fi
+release_pr_note_unfinished
 
 case "$RESUME" in
+    pr)
+        VERSION="$(normalize_version "$TAG")"
+        warn "PR #$PR_NUM is open for $TAG: a previous run stopped before the merge."
+        info "It waits for the checks and merges that pull request. It does not open another."
+        ;;
+    merged)
+        VERSION="$(normalize_version "$TAG")"
+        warn "$TAG was merged but not tagged: a previous run stopped before the tag."
+        info "The gates run again, then it tags the merge commit."
+        ;;
     push)
         VERSION="$(normalize_version "$TAG")"
         warn "$TAG exists here but not on origin: a previous run stopped before the push."
@@ -737,6 +772,9 @@ if [ "$RESUME" = release ]; then
     LAST_TAG="$(git describe --tags --abbrev=0 "refs/tags/$TAG^" 2>/dev/null || true)"
     RANGE_END="refs/tags/$TAG"
 else
+    if [ "$RESUME" = pr ]; then
+        git checkout "$DEF" || die "cannot switch back to $DEF to resume PR #$PR_NUM"
+    fi
     step "Worktree"
     gate_worktree
     [ -n "$SHA" ] || die "the worktree gate refused; nothing was created.${GATE_FAILS:+ (failed:${GATE_FAILS})}"
@@ -777,8 +815,8 @@ merged_rows() {
         since=""
         [ -n "$LAST_TAG" ] && since="merged:>=$(git log -1 --format=%cs "$LAST_TAG" 2>/dev/null)"
         rows="$(gh pr list --repo "$SLUG" --state merged --base "$DEF" --limit 200 \
-                    ${since:+--search "$since"} --json number,title,labels \
-                    --jq '.[] | "\(.number)|\(.title)|\([.labels[].name]|join(","))"' 2>/dev/null)"
+                    ${since:+--search "$since"} --json number,title,labels,mergedAt \
+                    --jq '.[] | "\(.number)|\(.title)|\([.labels[].name]|join(","))|\(.mergedAt // "")"' 2>/dev/null)"
         [ -n "$rows" ] && { printf '%s\n' "$rows"; return 0; }
         warn "gh listed no merged pull requests; falling back to commit subjects"
     fi
@@ -798,7 +836,10 @@ next_version() {
 ROWS=""
 if [ -z "$RESUME" ]; then
     step "Version"
-    ROWS="$(merged_rows)"
+    release_pr_prepare
+    if [ -z "$LAST_TAG" ] && [ -n "$LAST_RELEASE_VERSION" ]; then
+        LAST_TAG="${TAG_PREFIX}${LAST_RELEASE_VERSION}"
+    fi
     if [ -z "$(printf '%s\n' "$ROWS" | grep '[^|[:space:]]')" ]; then
         ok "nothing has merged since ${LAST_TAG:-the start}; there is nothing to release"
         exit 0
@@ -869,6 +910,16 @@ printf '%s\n\n' "----------------------"
 notes_sanity "$NOTES"
 { printf '%s %s\n\n' "$SLUG" "$TAG"; cat "$NOTES"; } > "$MSG" || die "cannot write $MSG"
 
+# ---- step 10b: the release pull request ------------------------------------
+# The changelog commit cannot land on the default branch except through a
+# pull request. The tag is cut from the merge commit, so this happens first.
+case "$RESUME" in
+    ""|pr)
+        step "Release pull request"
+        release_pr_flow
+        ;;
+esac
+
 # ---- step 11: tag -----------------------------------------------------------
 if [ "$RESUME" != release ]; then
     step "Tag"
@@ -880,11 +931,15 @@ if [ "$RESUME" != release ]; then
        drop the local tag and start over: git tag -d $TAG"
     else
         if ! confirm "Create the annotated tag $TAG at $(printf '%.7s' "$SHA")? (undo with: git tag -d $TAG)" Y; then
-            ok "stopped. Nothing was created."
+            if [ -n "$PR_NUM" ]; then
+                ok "stopped before the tag. PR #$PR_NUM is already merged."
+            else
+                ok "stopped. Nothing was created."
+            fi
             exit 0
         fi
         run git tag -a "$TAG" -F "$MSG" "$SHA" || die "could not create the tag $TAG"
-        [ "$DRY" -eq 1 ] || ok "created $TAG locally. Nothing has left this machine yet."
+        [ "$DRY" -eq 1 ] || ok "created $TAG locally. The tag has not been pushed."
     fi
 fi
 
