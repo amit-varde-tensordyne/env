@@ -118,6 +118,39 @@ check "the default branch is the condition" \
       '[ "$(jqp conditions.ref_name.include.0 "$SHOWN")" = "~DEFAULT_BRANCH" ]'
 check "bypass_actors ships empty"      '[ "$(printf "%s" "$SHOWN" | python3 -c "import json,sys; print(len(json.load(sys.stdin)[\"bypass_actors\"]))")" = 0 ]'
 
+# A required status check matches a CHECK RUN, named after a JOB, not the
+# workflow. "ci" is satisfiable by nothing. The payload is the policy: a test
+# of the dotted yaml keys would stay green if --show dropped the checks.
+expected_checks() {
+  python3 - "$REPO/.github/workflows/ci.yml" <<'PY'
+import re, sys
+src = open(sys.argv[1]).read()
+names = re.findall(r'^    name: (.+)$', src, re.M)
+m = re.search(r'^        os: \[(.+)\]$', src, re.M)
+oses = [o.strip() for o in m.group(1).split(',')] if m else []
+out = []
+for n in names:
+    if '${{ matrix.os }}' in n:
+        out += [n.replace('${{ matrix.os }}', o) for o in oses]
+    else:
+        out.append(n)
+print('\n'.join(sorted(out)))
+PY
+}
+payload_checks() {
+  printf '%s' "$1" | python3 -c 'import json,sys
+d = json.load(sys.stdin)
+out = []
+for rule in d["rules"]:
+    if rule.get("type") == "required_status_checks":
+        out += [c["context"] for c in rule["parameters"]["required_status_checks"]]
+print("\n".join(sorted(out)))'
+}
+check "every required status check is a real ci.yml job" \
+      '[ "$(payload_checks "$SHOWN")" = "$(expected_checks)" ]'
+check "the workflow name is not a payload check" \
+      '! payload_checks "$SHOWN" | grep -qx ci'
+
 echo "the pull_request rule carries every pr_ key"
 f="$(conf 'r:
   target: branch
