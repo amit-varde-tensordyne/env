@@ -339,6 +339,8 @@ Swap `shellcheck ...` for `bash -n "${rec#* }"` to run the other gate.
   both source `release-notes.bash`, so the bump, the grouping, the first
   version and the tag prefix are one answer, and neither caller still carries
   a private copy of the notes
+- `tests/test-release-tag.sh` — `create_release.sh` and `pin-env-repo.sh`
+  share the annotated-tag peel and the X.Y.Z filter
 - `tests/test-pin-env-repo.sh` — `bin/pin-env-repo.sh` add/status/list/move and
   the `verify` audit, against a bare origin with two annotated releases and one
   lightweight tag: a pin moved off a release, a forged gitlink and a

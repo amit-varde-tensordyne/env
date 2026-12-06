@@ -88,6 +88,8 @@ ENV_DIR="$(cd "$(dirname "$_PIN_SELF")/.." && pwd)" || { printf 'ERROR: cannot l
 source "$ENV_DIR/lib/common.bash"
 # shellcheck source=../lib/release-conf.bash
 source "$ENV_DIR/lib/release-conf.bash"
+# shellcheck source=../lib/release-tag.bash
+source "$ENV_DIR/lib/release-tag.bash"
 handle_help "$@"
 
 # confirm() and ask() read these with no default, and setup_env_main - which
@@ -257,20 +259,14 @@ release_tags() {
     remote_tags | awk -v p="refs/tags/$prefix" '
         $2 ~ /\^\{\}$/ { next }
         index($2, p) == 1 { print substr($2, length("refs/tags/") + 1) }' \
-    | sed "s/^$prefix//" \
-    | awk -F. 'NF == 3 && $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/' \
-    | sort -t. -k1,1n -k2,2n -k3,3n \
-    | sed "s/^/$prefix/"
+    | release_tag_select "$prefix" asc
 }
 
 latest_release() { release_tags | tail -1; }
 
 # remote_tag_commit TAG -> the commit that tag points at, annotated or not
 remote_tag_commit() {
-    remote_tags | awk -v t="refs/tags/$1" '
-        $2 == t "^{}" { peeled = $1 }
-        $2 == t       { plain  = $1 }
-        END { print (peeled != "" ? peeled : plain) }'
+    remote_tags | release_tag_peel "$1"
 }
 
 # remote_tag_annotated TAG -> 0 when the remote has a peeled line for it, which

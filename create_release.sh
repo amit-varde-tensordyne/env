@@ -115,6 +115,8 @@ source "$_REL_DIR/lib/scan-patterns.bash"
 source "$_REL_DIR/lib/release-conf.bash"
 # shellcheck source=claude/skills/gu-common/release-notes.bash
 source "$_REL_DIR/claude/skills/gu-common/release-notes.bash"
+# shellcheck source=lib/release-tag.bash
+source "$_REL_DIR/lib/release-tag.bash"
 handle_help "$@"
 
 # confirm(), ask() and step() read these with no default, and setup_env_main -
@@ -308,11 +310,7 @@ mkdir -p "$NOTES_DIR" || die "cannot create $NOTES_DIR"
 # ---- tag facts --------------------------------------------------------------
 # normalize_version X -> X.Y.Z with no prefix, or empty when it is not a version
 normalize_version() {
-    local v="${1#"$TAG_PREFIX"}"
-    case "$v" in
-        [0-9]*.[0-9]*.[0-9]*) printf '%s' "$v" ;;
-        *) return 1 ;;
-    esac
+    release_tag_strip "$TAG_PREFIX" "$1"
 }
 
 local_tag_sha()  { git rev-parse -q --verify "refs/tags/$1^{commit}" 2>/dev/null || true; }
@@ -320,10 +318,7 @@ local_tag_type() { git cat-file -t "refs/tags/$1" 2>/dev/null || true; }
 # remote_tag_sha TAG -> the commit that tag points at on origin, or empty.
 # An annotated tag also shows a peeled "^{}" line, which is the commit.
 remote_tag_sha() {
-    git ls-remote --tags origin "refs/tags/$1" "refs/tags/$1^{}" 2>/dev/null | awk -v t="refs/tags/$1" '
-        $2 == t "^{}" { peeled = $1 }
-        $2 == t       { plain  = $1 }
-        END { print (peeled != "" ? peeled : plain) }'
+    git ls-remote --tags origin "refs/tags/$1" "refs/tags/$1^{}" 2>/dev/null | release_tag_peel "$1"
 }
 release_exists() {
     [ "$GH_NEEDED" -eq 1 ] || return 1
@@ -352,10 +347,7 @@ unfinished_candidates() {
           t="${f##*/notes-}"
           printf '%s\n' "${t%.md}"
       done; } \
-    | sed "s/^$TAG_PREFIX//" \
-    | awk -F. 'NF == 3 && $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/' \
-    | sort -t. -k1,1nr -k2,2nr -k3,3nr \
-    | sed "s/^/$TAG_PREFIX/"
+    | release_tag_select "$TAG_PREFIX" desc
 }
 
 consider_tag() {
