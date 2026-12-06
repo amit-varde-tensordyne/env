@@ -260,6 +260,11 @@ shellcheck`, then:
   the push is real without the network. GitHub fills a template in
   automatically from `.github/pull_request_template.md` and nowhere else, so
   the paths are checked as closely as the content
+- `tests/test-install-aihero-scripts.sh` — `tools/install_aihero_scripts.sh`
+  installs, updates, reinstalls and uninstalls five AI Hero skills in a
+  target repo. A fake `npx` records the command, so nothing is downloaded.
+  A skill whose lock names a different source is refused, and `--dry-run`
+  writes nothing
 - `tests/test-setup-env-tools.sh` — the tool manifest, the change log,
   `env-toolcheck.sh` and `--tools`, in a throwaway `HOME`
 - `tests/test-alias.sh` — every function the `alias` file defines is cleared of
@@ -546,6 +551,27 @@ templates to a GitHub repo from the config in `gh/`. They are deliberately
 **not** named `install_<name>.sh` and are **not** in `INSTALL_ORDER`, so
 `tools/install.sh` neither lists nor runs them. See
 [GitHub repo settings](github.md).
+
+`tools/install_aihero_scripts.sh` is the same kind of script. It installs five
+AI Hero skills (`improve-codebase-architecture`, `diagnosing-bugs`, `triage`,
+`wizard`, `implement-spec`) from `mattpocock/skills` into a git repo, as
+project files under `.agents/skills/` and `skills-lock.json`. It needs Node.js
+22.20 or newer, because that is what `npx skills` requires. It is not in
+`INSTALL_ORDER`.
+
+```bash
+./tools/install_aihero_scripts.sh ~/work/some-repo
+./tools/install_aihero_scripts.sh ~/work/some-repo --update
+./tools/install_aihero_scripts.sh ~/work/some-repo --reinstall
+./tools/install_aihero_scripts.sh ~/work/some-repo --uninstall
+./tools/install_aihero_scripts.sh --list
+```
+
+Install leaves a skill that is already from this source. Update refreshes
+those and installs any of the five that are missing. Reinstall removes them
+and adds them again. Uninstall removes only these five. A skill of the same
+name from somewhere else is left in place, and a reinstall stops before it
+removes anything. `--dry-run` prints the `npx` command and writes nothing.
 
 ## Desktop shortcuts
 

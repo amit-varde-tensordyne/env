@@ -173,6 +173,13 @@ jobs:
       - name: gh_pr_template.sh installs, refuses and re-runs clean
         run: ./tests/test-gh-pr-template.sh
 
+      # install_aihero_scripts.sh writes skills into another repo through npx.
+      # The test puts a fake node and npx on PATH, so the command is checked
+      # and nothing is downloaded. A same-named skill from a different source
+      # is left in place, and a reinstall stops before it removes anything.
+      - name: install_aihero_scripts.sh modes and refusals
+        run: ./tests/test-install-aihero-scripts.sh
+
       # A pushed tag cannot be taken back: other repos pin it. This drives
       # create_release.sh against a local bare origin with a fake gh - every
       # gate refuses what it should, a -y run stops before the push without
