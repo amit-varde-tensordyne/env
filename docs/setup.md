@@ -196,9 +196,9 @@ secret named `ENV_BLOCKLIST`; the job says so when it is missing. See
 
 **lint** (Ubuntu) parses every tracked shell file with `bash -n`, then runs
 `shellcheck --severity=error` over that same list — not over a list of
-directories. `scripts/shell-files.sh` is the one definition of what a shell file
-is, and both gates read what it prints, so neither can drift from the other and
-there is no list to update when a shell file is added. Run it yourself to see
+directories. `scripts/shell-files.sh --lint` is that gate. CI and
+`create_release.sh` both call it, so the flags cannot drift, and there is no
+list to update when a shell file is added. Run it with no arguments to see
 what CI will check:
 
 ```bash
@@ -225,22 +225,19 @@ warnings, and a gate that is red from the start gets ignored. Raising it to
 `warning` means triaging those first.
 
 To run the same gate before you push, install the linter with `env-install
-shellcheck`, then walk the same list the workflow walks — there is no second
-copy of it to drift:
+shellcheck`, then:
 
 ```bash
-./scripts/shell-files.sh -z | while IFS= read -r -d '' rec; do shellcheck --severity=error --external-sources --shell="${rec%% *}" "${rec#* }"; done
+./scripts/shell-files.sh --lint
 ```
-
-Swap `shellcheck ...` for `bash -n "${rec#* }"` to run the other gate.
 
 **test** (Ubuntu and macOS, both to completion even if one fails) runs:
 
 - `tests/check-helper-drift.sh` — the helpers `bootstrap.sh` carries must match
   `lib/common.bash`, and its built-in `ENV_REPO` must match `env.conf`
-- `tests/test-shell-files.sh` — the guard on the lint gates. Both of them
-  iterate what `scripts/shell-files.sh` prints, so a file it stops naming stops
-  being linted and nothing goes red. This checks that the files that used to
+- `tests/test-shell-files.sh` — the guard on the lint gate. CI and
+  `create_release.sh` both call `scripts/shell-files.sh --lint`, so a file it
+  stops naming stops being linted and nothing goes red. This checks that the files that used to
   fall between the two steps are named, that each documented exclusion is not,
   that no tracked file carrying a `bash` or `sh` shebang is left out, and that
   the one `#!/bin/sh` script is reported as `sh` rather than checked as bash
