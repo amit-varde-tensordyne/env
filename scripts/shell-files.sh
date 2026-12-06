@@ -106,7 +106,10 @@ dialect_of() { # path -> prints bash|sh|<directive dialect>
     # binary file falls out as "not a shell file" on its own.
     # One read, ten lines: enough for any marker, and bounded on a binary file.
     head10="$(LC_ALL=C head -n 10 "$f" 2>/dev/null | LC_ALL=C tr -d '\000' || true)"
-    first="$(printf '%s\n' "$head10" | head -n 1)"
+    # Parameter expansion, not `head`: head closes the pipe after one line, and
+    # bash then writes "printf: write error: Broken pipe" to stderr. That only
+    # shows up under LC_ALL=C, which is the locale the test pins.
+    first="${head10%%$'\n'*}"
     case "$first" in
         '#!'*bash*)             printf 'bash'; return 0 ;;
         '#!'*/sh|'#!'*env' 'sh) printf 'sh';   return 0 ;;
