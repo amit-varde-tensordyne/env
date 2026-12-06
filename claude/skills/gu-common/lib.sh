@@ -502,13 +502,16 @@ pr_repo_args() {      # pass-through "--repo X" when given; sets REPO_ARGS array
 # work already in the default branch": cmd/br.sh and cmd/worktree.sh must not diverge.
 
 wt_main() {           # $1 any toplevel in the repo -> the main worktree path
-  local line
-  while IFS= read -r line; do
-    case "$line" in
-      worktree\ *) printf '%s\n' "${line#worktree }"; return 0 ;;
-    esac
-  done < <(git -C "$1" worktree list --porcelain 2>/dev/null)
-  die "worktree: not a git repo: $1"
+  local here root p
+  if ! declare -F main_checkout_path >/dev/null 2>&1; then
+    here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)" || die "worktree: cannot find gu-common"
+    root="$(cd "$here/../../.." && pwd)" || die "worktree: cannot find the env checkout"
+    # shellcheck source=../../../lib/main-checkout.bash
+    . "$root/lib/main-checkout.bash"
+  fi
+  p="$(main_checkout_path "$1")"
+  [ -n "$p" ] || die "worktree: not a git repo: $1"
+  printf '%s\n' "$p"
 }
 
 wt_checked_out() {    # $1 main, $2 branch -> path if that branch is checked out

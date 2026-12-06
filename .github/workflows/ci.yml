@@ -225,6 +225,12 @@ jobs:
       - name: the update plan owns the bucket and the depth
         run: ./tests/test-update-plan.sh
 
+      # setup, gu and env-doctor share one answer to "is this the main
+      # checkout?", so a link into a linked worktree is caught whatever its
+      # path looks like.
+      - name: one main-checkout module
+        run: ./tests/test-main-checkout.sh
+
       # An overlay repo pins this one as a submodule at a release tag.
       # `pin-env-repo.sh verify` is the audit that the committed gitlink really
       # is that tag's commit, so it is checked against a pin moved off a

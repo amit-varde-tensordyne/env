@@ -44,6 +44,19 @@ if [[ -z "${RESET:-}" ]]; then
     source "$_COMMON_DIR/term-colors.bash"
     unset _COMMON_PATH _COMMON_DIR
 fi
+if ! type main_checkout_path >/dev/null 2>&1; then
+    if [[ -n "${BASH_SOURCE:-}" ]]; then
+        _MC_PATH="${BASH_SOURCE[0]}"
+    elif [[ -n "${ZSH_VERSION:-}" ]]; then
+        # shellcheck disable=SC2296
+        _MC_PATH="${(%):-%N}"
+    else
+        _MC_PATH="$0"
+    fi
+    # shellcheck source=main-checkout.bash
+    source "$(cd "$(dirname "$_MC_PATH")" && pwd)/main-checkout.bash"
+    unset _MC_PATH
+fi
 
 # -1 = errors only, 0 = info/success/warn/error (default), 2 = + debug
 export BU_VERBOSE_LEVEL=${BU_VERBOSE_LEVEL:-0}
@@ -435,13 +448,11 @@ link_to() {
 # outlive the checkout that made it: this repo's own flow works in
 # <repo>/.claude/worktrees/<name> (docs/worktree-flow.md) and `gu worktree
 # --cleanup` deletes those once their PR merges, which would leave every link into
-# one dangling. `git worktree list --porcelain` names the main worktree first, from
-# any worktree of the repo; claude/skills/gu-common/lib.sh's wt_main() reads it the
-# same way.
+# one dangling. lib/main-checkout.bash is the one reader of that fact;
+# claude/skills/gu-common/lib.sh's wt_main() uses it too.
 main_checkout() {
     local dir="$1" main
-    main="$( { git -C "$dir" worktree list --porcelain \
-        | awk '/^worktree /{sub(/^worktree /, ""); print; exit}'; } 2>/dev/null )"
+    main="$(main_checkout_path "$dir")"
     { [ -n "$main" ] && [ -d "$main" ]; } || { printf '%s' "$dir"; return 0; }
     # git resolves every symlink in the path it prints; DIR may not be spelled
     # that way (/tmp on macOS, a symlinked $HOME). The same place keeps DIR's

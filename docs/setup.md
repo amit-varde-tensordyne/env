@@ -343,6 +343,8 @@ Swap `shellcheck ...` for `bash -n "${rec#* }"` to run the other gate.
   share the annotated-tag peel and the X.Y.Z filter
 - `tests/test-update-plan.sh` — the update plan decides the submodule depth
   for an FF or DEFAULT row, and a submodule path may contain a space
+- `tests/test-main-checkout.sh` — setup, `gu` and `env-doctor` share one
+  answer for whether a path is the main checkout
 - `tests/test-pin-env-repo.sh` — `bin/pin-env-repo.sh` add/status/list/move and
   the `verify` audit, against a bare origin with two annotated releases and one
   lightweight tag: a pin moved off a release, a forged gitlink and a
