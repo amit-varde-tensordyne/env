@@ -58,7 +58,9 @@ sync_subs_in() {
   next=-1; [ "$levels" = -1 ] || next=$((levels - 1))
   while IFS= read -r l; do
     [ -n "$l" ] || continue
-    st="${l:0:1}"; set -- ${l:1}; rel="$2"   # "<state><sha> <path> (<describe>)"
+    parsed="$(sub_status_split "$l")"
+    st="${parsed%%|*}"
+    rel="${parsed#*|}"
     [ -n "$rel" ] || continue
     abs="$repo/$rel"; sub="${abs#$top/}"
     case "$st" in

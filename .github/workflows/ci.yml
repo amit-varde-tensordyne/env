@@ -220,6 +220,11 @@ jobs:
       - name: release tags peel and filter in one module
         run: ./tests/test-release-tag.sh
 
+      # The update plan decides the bucket and how many submodule levels move.
+      # gu-update passes that depth; a path with a space survives the status line.
+      - name: the update plan owns the bucket and the depth
+        run: ./tests/test-update-plan.sh
+
       # An overlay repo pins this one as a submodule at a release tag.
       # `pin-env-repo.sh verify` is the audit that the committed gitlink really
       # is that tag's commit, so it is checked against a pin moved off a

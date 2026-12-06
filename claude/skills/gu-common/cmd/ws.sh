@@ -1,7 +1,7 @@
 # shellcheck shell=bash  # sourced by bin/gu, so no shebang of its own
 #: ws [repo...] [--all-repos] [--fetch] [--all] [--plan] - status table: the current repo, the named ones, or every repo under $WORK; --plan adds the update bucket
 # Read-only (fetch only touches remote-tracking refs). Rows: repo|branch|upstream|behind/ahead|default|
-# default_behind/ahead|dirty|untracked|stash|op|last commit|notes[|bucket]. Submodule rows are indented and
+# default_behind/ahead|dirty|untracked|stash|op|last commit|notes[|bucket|depth]. Submodule rows are indented and
 # shown only when they need attention, unless --all.
 # --all (every submodule) and --all-repos (every repo under $WORK) are different flags on purpose.
 # Buckets (--plan): LOCKED BLOCKED CURRENT FF DEFAULT DECIDE - see gu-update/SKILL.md.
@@ -45,9 +45,9 @@ main() {
   [ "$fetch" = 1 ] && fetch_all "$log" "${repos[@]}"
 
   printf 'repo|branch|upstream|behind/ahead|default|default_behind/ahead|dirty|untracked|stash|op|last commit|notes'
-  [ "$plan" = 1 ] && printf '|bucket'; echo
+  [ "$plan" = 1 ] && printf '|bucket|depth'; echo
 
-  local n b up ba def dba dirty untr stash op notes lk fe beh ahd dbeh dahd subs subsum bucket
+  local n b up ba def dba dirty untr stash op notes lk fe beh ahd dbeh dahd subs subsum bucket depth drift
   for r in "${repos[@]}"; do
     n=$(basename "$r"); b=$(branch "$r"); up=$(upstream "$r")
     ba="-"; [ "$up" != - ] && ba=$(behind_ahead "$r" '@{u}' HEAD)
@@ -86,7 +86,10 @@ main() {
            elif [ "$b" != "$def" ]; then bucket=DEFAULT
            else bucket=DECIDE; fi ;;
       esac; fi
-      printf '|%s' "$bucket"
+      drift=0
+      [ -n "$subsum" ] && drift="$(printf '%s' "$subsum" | sed -n 's/.*drift \([0-9][0-9]*\).*/\1/p')"
+      depth="$(plan_depth "$bucket" "${drift:-0}")"
+      printf '|%s|%s' "$bucket" "$depth"
     fi
     echo
     [ -n "$subs" ] && printf '%s\n' "$subs"

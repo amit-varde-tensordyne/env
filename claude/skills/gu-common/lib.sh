@@ -179,11 +179,42 @@ gu_status_targets() { # $1 command (unused; kept so callers read the same), rest
     printf '%s\n' "$top"
   fi
 }
+# One `git submodule status` line -> "state|path". Path keeps its spaces.
+# The line is "<state><sha> <path>" plus an optional " (<describe>)". Splitting
+# on spaces and taking field 2 drops every path that contains one.
+sub_status_split() {
+  local l="$1" st rest sha path
+  [ -n "$l" ] || return 0
+  st="${l:0:1}"
+  rest="${l:1}"
+  sha="${rest%% *}"
+  rest="${rest#"$sha"}"
+  rest="${rest# }"
+  case "$rest" in
+    *' ('*')') path="${rest% (*)}" ;;
+    *) path="$rest" ;;
+  esac
+  printf '%s|%s\n' "$st" "$path"
+}
+
+# plan_depth BUCKET DRIFT -> the submodule depth an FF or DEFAULT update passes
+# through. Drift above 0 on a repo that is safe to move means every level (-1).
+# Everything else stays 0: the plan is the only place that decides this.
+plan_depth() {
+  case "$1" in
+    FF|DEFAULT) [ "${2:-0}" -gt 0 ] && { printf '%s\n' -1; return 0; } ;;
+  esac
+  printf '%s\n' 0
+}
+
 submodules() {        # $1 top -> "<state>|<abs path>" per submodule, recursive; state: ' ' + - U
-  local top="$1" l st
+  local top="$1" l parsed st rel
   git -C "$top" submodule status --recursive 2>/dev/null | while IFS= read -r l; do
     [ -n "$l" ] || continue
-    st="${l:0:1}"; set -- ${l:1}; echo "$st|$top/$2"
+    parsed="$(sub_status_split "$l")"
+    st="${parsed%%|*}"
+    rel="${parsed#*|}"
+    echo "$st|$top/$rel"
   done
 }
 init_submodules() {   # $1 top -> abs paths of initialized submodules, recursive

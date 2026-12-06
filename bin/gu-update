@@ -146,20 +146,20 @@ done <<< "$plan"
 
 echo
 # "-" for empty cells: BSD column merges empty fields and shifts the row
-printf '%s\n' "$plan" | cut -d'|' -f1-4,7,12,13 \
+printf '%s\n' "$plan" | cut -d'|' -f1-4,7,12-14 \
     | awk -F'|' -v OFS='|' '{ for (i = 1; i <= NF; i++) if ($i == "") $i = "-"; print }' \
     | column -t -s'|'
 echo
 
 # Top-level rows only (submodule rows are indented)
 todo=() attention=()
-while IFS='|' read -r name branch _ ba _ _ dirty _ _ op _ notes bucket; do
+while IFS='|' read -r name branch _ ba _ _ dirty _ _ op _ notes bucket depth; do
     case "$name" in repo|" "*|"") continue ;; esac
     why="$branch, behind/ahead $ba"
     [[ "$dirty" != 0 ]] && why="$why, $dirty dirty"
     [[ "$op" != - ]] && why="$why, $op in progress"
     case "$bucket" in
-        FF|DEFAULT) todo+=("$bucket|$name") ;;
+        FF|DEFAULT) todo+=("$bucket|$name|${depth:-0}") ;;
         CURRENT)    ;;
         *)          attention+=("$name ($bucket: $why${notes:+; $notes})") ;;
     esac
@@ -168,7 +168,7 @@ done <<< "$plan"
 if [[ ${#todo[@]} -eq 0 ]]; then
     info "Nothing to fast-forward."
 else
-    info "To update: $(printf '%s\n' "${todo[@]}" | sed 's/^\(.*\)|\(.*\)$/\2 (\1)/' | paste -sd, - | sed 's/,/, /g')"
+    info "To update: $(printf '%s\n' "${todo[@]}" | sed 's/^\([^|]*\)|\([^|]*\)|\([^|]*\)$/\2 (\1, depth \3)/' | paste -sd, - | sed 's/,/, /g')"
     if [[ $dry_run -eq 1 ]]; then
         info "Dry run: nothing changed."
     else
@@ -178,8 +178,11 @@ else
             [[ "$ans" == [yY]* ]] || { info "Nothing changed."; exit 0; }
         fi
         for item in "${todo[@]}"; do
-            action=$(tr '[:upper:]' '[:lower:]' <<< "${item%%|*}") name="${item#*|}"
-            out=$("$GU" update "$action" "$(target_for "$name")" 2>&1); rc=$?
+            action=$(tr '[:upper:]' '[:lower:]' <<< "${item%%|*}")
+            rest="${item#*|}"
+            name="${rest%%|*}"
+            depth="${rest#*|}"
+            out=$("$GU" update "$action" "$(target_for "$name")" --recursive "$depth" 2>&1); rc=$?
             if [[ $rc -eq 0 ]]; then
                 success "$out"
                 grep -q '^SUBMODULE_NEEDS_DECISION' <<< "$out" && attention+=("$name (submodule left as is)")
