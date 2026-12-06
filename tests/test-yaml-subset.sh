@@ -204,33 +204,9 @@ check "default_branch covers the default branch" \
 check "default_branch declares the pull request rule" \
       '[ -n "$(gh_conf_get default_branch.pr_required_approvals "$f")" ]'
 
-# A required status check matches the name of a CHECK RUN, and a workflow's
-# check runs are named after its JOBS - not after the workflow. Configuring the
-# workflow name instead ("ci") is satisfiable by nothing: every pull request
-# stays BLOCKED with all jobs green, which is how this was found, on PR #21.
-# So the configured names are compared against ci.yml's job names, with the
-# test matrix expanded. Rename a job or change the matrix and this fails here,
-# rather than on a pull request that can never merge.
-expected_checks() {
-  python3 - "$REPO/.github/workflows/ci.yml" <<'PY'
-import re, sys
-src = open(sys.argv[1]).read()
-names = re.findall(r'^    name: (.+)$', src, re.M)
-m = re.search(r'^        os: \[(.+)\]$', src, re.M)
-oses = [o.strip() for o in m.group(1).split(',')] if m else []
-out = []
-for n in names:
-    if '${{ matrix.os }}' in n:
-        out += [n.replace('${{ matrix.os }}', o) for o in oses]
-    else:
-        out.append(n)
-print('\n'.join(sorted(out)))
-PY
-}
-check "every required status check is a real ci.yml job" \
-      '[ "$(gh_conf_list default_branch.status_checks "$f" | sort)" = "$(expected_checks)" ]'
-check "the workflow name is not used as a check name" \
-      '! gh_conf_list default_branch.status_checks "$f" | grep -qx ci'
+# The required status checks are locked through the ruleset payload
+# (tests/test-gh-ruleset.sh, --show), not through these dotted keys. A payload
+# that dropped a check would still pass a test of the yaml.
 check "default_branch requires no approvals, on purpose" \
       '[ "$(gh_conf_get default_branch.pr_required_approvals "$f")" -eq 0 ]'
 check "every ruleset names a target"     'for r in $(gh_conf_sections "$f"); do [ -n "$(gh_conf_get "$r.target" "$f")" ] || exit 1; done'

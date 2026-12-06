@@ -21,13 +21,13 @@ Submodules left over (below the depth, dirty, unpushed, conflicted, uninitialize
 touched and are always named.
 
 ## 1. Plan (read-only)
-`gu ws --fetch --plan [repo...] | column -t -s'|'` (allowed_domains: github.com). The last column is the bucket:
+`gu ws --fetch --plan [repo...] | column -t -s'|'` (allowed_domains: github.com). The last two columns are the bucket and the depth. The depth is how many submodule levels that row's update moves (`0` none, `-1` every level). Do not reclassify a bucket by running git; the plan already decided.
 
 | Bucket | Meaning | Action |
 |---|---|---|
 | CURRENT | nothing incoming | none (mention dirty files and `no-upstream` branches) |
-| FF | behind, not ahead; clean, or every local change already matches the incoming commit | `gu update --ff <repo>` |
-| DEFAULT | feature branch is current, local default is behind | `gu update --default <repo>` |
+| FF | behind, not ahead; clean, or every local change already matches the incoming commit | `gu update --ff <repo> --recursive <depth>` |
+| DEFAULT | feature branch is current, local default is behind | `gu update --default <repo> --recursive <depth>` |
 | DECIDE | local edits that are not already the incoming commit, diverged, detached, `UPSTREAM_GONE`, default ahead, submodule work | step 3 |
 | BLOCKED | `FETCH_FAILED`, or an operation in progress | step 3 |
 | LOCKED | locked by /gu-lock | skip; mention /gu-unlock |
@@ -35,11 +35,9 @@ touched and are always named.
 Show the buckets in a few lines. Ask once: `Run the FF and DEFAULT updates now` ·
 `Let me pick` (multiSelect) · `Dry run - stop` (always stop here for `--dry-run`).
 
-In the same AskUserQuestion call, when the `subs:` note shows `drift` is not 0 for a repo in scope
-and the user did not pass a depth, add a second question - `Submodule depth`:
-`Every level (-1) (Recommended)` · `Each repo's own only (1)` · `Leave them (0)`. Say how many have
-drifted, from that `drift` count. Pass the answer to every `gu update` call in steps 2 and 3.
-With no drift anywhere, don't ask: the default `0` is already right.
+Pass each row's depth column on every `gu update` in steps 2 and 3. A `--recursive <depth>` the user
+already gave overrides that column for every row. Do not ask for a depth the plan already chose, and
+do not drop the column: a fast-forward with drift and no depth leaves the submodules where they are.
 
 ## 2. Batch
 Run `gu update ...` per repo (with the depth flag from step 1) and read its result line:

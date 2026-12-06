@@ -196,9 +196,9 @@ secret named `ENV_BLOCKLIST`; the job says so when it is missing. See
 
 **lint** (Ubuntu) parses every tracked shell file with `bash -n`, then runs
 `shellcheck --severity=error` over that same list — not over a list of
-directories. `scripts/shell-files.sh` is the one definition of what a shell file
-is, and both gates read what it prints, so neither can drift from the other and
-there is no list to update when a shell file is added. Run it yourself to see
+directories. `scripts/shell-files.sh --lint` is that gate. CI and
+`create_release.sh` both call it, so the flags cannot drift, and there is no
+list to update when a shell file is added. Run it with no arguments to see
 what CI will check:
 
 ```bash
@@ -225,22 +225,19 @@ warnings, and a gate that is red from the start gets ignored. Raising it to
 `warning` means triaging those first.
 
 To run the same gate before you push, install the linter with `env-install
-shellcheck`, then walk the same list the workflow walks — there is no second
-copy of it to drift:
+shellcheck`, then:
 
 ```bash
-./scripts/shell-files.sh -z | while IFS= read -r -d '' rec; do shellcheck --severity=error --external-sources --shell="${rec%% *}" "${rec#* }"; done
+./scripts/shell-files.sh --lint
 ```
-
-Swap `shellcheck ...` for `bash -n "${rec#* }"` to run the other gate.
 
 **test** (Ubuntu and macOS, both to completion even if one fails) runs:
 
 - `tests/check-helper-drift.sh` — the helpers `bootstrap.sh` carries must match
   `lib/common.bash`, and its built-in `ENV_REPO` must match `env.conf`
-- `tests/test-shell-files.sh` — the guard on the lint gates. Both of them
-  iterate what `scripts/shell-files.sh` prints, so a file it stops naming stops
-  being linted and nothing goes red. This checks that the files that used to
+- `tests/test-shell-files.sh` — the guard on the lint gate. CI and
+  `create_release.sh` both call `scripts/shell-files.sh --lint`, so a file it
+  stops naming stops being linted and nothing goes red. This checks that the files that used to
   fall between the two steps are named, that each documented exclusion is not,
   that no tracked file carrying a `bash` or `sh` shebang is left out, and that
   the one `#!/bin/sh` script is reported as `sh` rather than checked as bash
@@ -335,10 +332,16 @@ Swap `shellcheck ...` for `bash -n "${rec#* }"` to run the other gate.
   gate binds the exact commit (green for a *different* commit is refused), `-y`
   stops before the push without `--allow-push`, and a re-run after a
   half-finished release creates only the missing piece
-- `tests/test-release-notes-drift.sh` — the bump and notes-grouping blocks
-  `create_release.sh` copies from `gu release` have not drifted, so the two
-  cannot suggest different versions for one set of pull requests. Same guard
-  `check-helper-drift.sh` gives `bootstrap.sh`, for the same reason
+- `tests/test-release-notes.sh` — `gu release` and `create_release.sh`
+  both source `release-notes.bash`, so the bump, the grouping, the first
+  version and the tag prefix are one answer, and neither caller still carries
+  a private copy of the notes
+- `tests/test-release-tag.sh` — `create_release.sh` and `pin-env-repo.sh`
+  share the annotated-tag peel and the X.Y.Z filter
+- `tests/test-update-plan.sh` — the update plan decides the submodule depth
+  for an FF or DEFAULT row, and a submodule path may contain a space
+- `tests/test-main-checkout.sh` — setup, `gu` and `env-doctor` share one
+  answer for whether a path is the main checkout
 - `tests/test-pin-env-repo.sh` — `bin/pin-env-repo.sh` add/status/list/move and
   the `verify` audit, against a bare origin with two annotated releases and one
   lightweight tag: a pin moved off a release, a forged gitlink and a

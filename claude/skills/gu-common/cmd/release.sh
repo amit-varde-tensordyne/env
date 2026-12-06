@@ -1,5 +1,7 @@
 # shellcheck shell=bash  # sourced by bin/gu, so no shebang of its own
 #: release [repo] [--target BRANCH] - last tag, what merged since, grouped notes draft and the suggested next version
+# shellcheck source=../release-notes.bash
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/../release-notes.bash"
 main() {
   local repo="" target="" a
   while [ $# -gt 0 ]; do case "$1" in --target) target="$2"; shift ;; *) repo="$1" ;; esac; shift; done
@@ -19,25 +21,17 @@ main() {
   local prs; prs=$(ghq pr list --state merged --base "$target" --limit 200 ${since:+--search "$since"} \
       --json number,title,labels --jq '.[] | "\(.number)|\(.title)|\([.labels[].name]|join(","))"' 2>/dev/null)
   [ -n "$prs" ] || prs=$(printf '%s\n' "$subjects" | sed 's/^/-|/; s/$/|/')   # no gh: fall back to commit subjects
-  # >>> release-bump, copied in create_release.sh (tests/test-release-notes-drift.sh) >>>
-  local bump=patch
-  printf '%s\n' "$prs" | grep -qiE '\|[a-z]+(\([^)]*\))?!:|BREAKING|\|.*breaking' && bump=major
-  [ "$bump" = patch ] && printf '%s\n' "$prs" | grep -qiE '^[^|]*\|(feat|add|new)|\|.*(feature|enhancement)' && bump=minor
-  # <<< release-bump <<<
-  local v="${last#v}" M m p
-  M=$(echo "$v" | cut -d. -f1); m=$(echo "$v" | cut -d. -f2); p=$(echo "$v" | cut -d. -f3 | sed 's/[^0-9].*//')
-  [ -z "$last" ] && { M=0; m=0; p=0; bump=minor; }     # first release -> v0.1.0
-  case "$M$m$p" in *[!0-9]*|"") kv suggested "($bump) - last tag isn't SemVer; ask" ;;
-    *) case "$bump" in major) M=$((M+1)); m=0; p=0 ;; minor) m=$((m+1)); p=0 ;; *) p=$((p+1)) ;; esac
-       kv suggested "v$M.$m.$p ($bump)" ;;
-  esac
+  local settings prefix first suggested ver reason bump
+  settings="$(release_notes_settings "$top")"
+  prefix="${settings%% *}"; first="${settings#* }"
+  if suggested="$(release_notes_next "$last" "$prefix" "$first" "$prs")"; then
+    ver="${suggested%% *}"
+    reason="${suggested#* }"
+    kv suggested "$prefix$ver ($reason)"
+  else
+    bump="$(release_notes_bump "$prs")"
+    kv suggested "($bump) - last tag isn't ${prefix}X.Y.Z; ask"
+  fi
   echo "--- notes draft"
-  # >>> release-notes, copied in create_release.sh (tests/test-release-notes-drift.sh) >>>
-  printf '%s\n' "$prs" | awk -F'|' '
-    { t=$2; n=($1=="-")?"":" (#"$1")"; s=tolower($2); lb=tolower($3)
-      if (lb ~ /breaking/ || s ~ /^[a-z]+(\([^)]*\))?!:|breaking/) b=b"- "t n"\n";
-      else if (lb ~ /feature|enhancement/ || s ~ /^(feat|add|new|introduce)/) f=f"- "t n"\n";
-      else if (lb ~ /bug/ || s ~ /^(fix|revert)/) x=x"- "t n"\n"; else o=o"- "t n"\n" }
-    END { if(b)printf "## Breaking\n%s",b; if(f)printf "## Features\n%s",f; if(x)printf "## Fixes\n%s",x; if(o)printf "## Other\n%s",o }'
-  # <<< release-notes <<<
+  release_notes_render "$prs"
 }

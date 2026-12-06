@@ -233,13 +233,13 @@ fi
 # here sees them, and they break the moment `gu worktree --cleanup` removes that
 # checkout - gu-common first, which every /gu-* skill runs by absolute path.
 # setup-env.sh links the main checkout; a link like this is from a run that did
-# not. The targets it writes are absolute, so readlink is enough.
+# not. The targets it writes are absolute. Any linked worktree counts, not only
+# the .claude/worktrees spelling: Cursor's worktrees live somewhere else.
 wt_pointing=""
 for l in "$CH" "$CH/settings.json" "$CH"/skills/*; do
     [ -L "$l" ] || continue
-    case "$(readlink "$l")" in
-        */.claude/worktrees/*) wt_pointing="$wt_pointing ${l#$HOME/}" ;;
-    esac
+    path_is_linked_worktree "$(readlink "$l")" || continue
+    wt_pointing="$wt_pointing ${l#$HOME/}"
 done
 if [ -n "$wt_pointing" ]; then
     fail "link(s) into a temporary git worktree, which breaks when that worktree is removed:$wt_pointing. Fix: ./setup-env.sh --only claude"
