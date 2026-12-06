@@ -461,22 +461,21 @@ $(sed 's/^/       /' "$NOTES_DIR/scan.out")
 }
 
 gate_lint() {
-    local rec dialect f rc=0 n=0
+    local out
     if ! have shellcheck; then
         gate_fail lint "shellcheck is not installed, so the lint gate cannot run.
        Install it (env-install shellcheck), or pass --skip-lint and rely on CI."
         return
     fi
-    while IFS= read -r -d '' rec; do
-        dialect="${rec%% *}"
-        f="${rec#* }"
-        n=$((n + 1))
-        bash -n "$f" || { err "bash -n failed: $f"; rc=1; }
-        shellcheck --severity=error --external-sources --shell="$dialect" "$f" || rc=1
-    done < <("$_REL_DIR/scripts/shell-files.sh" -z)
-    [ "$n" -gt 0 ] || { gate_fail lint "scripts/shell-files.sh named no shell files; it is broken"; return; }
-    [ "$rc" -eq 0 ] || { gate_fail lint "the lint gates failed over the $n shell files above"; return; }
-    ok "bash -n and shellcheck clean over $n shell files"
+    # The flags and the file list live in scripts/shell-files.sh. CI calls the
+    # same --lint, so the two gates cannot drift.
+    if out="$("$_REL_DIR/scripts/shell-files.sh" --lint 2>&1)"; then
+        ok "$out"
+    else
+        printf '%s\n' "$out" >&2
+        gate_fail lint "the lint gates failed"
+        return
+    fi
 }
 
 gate_tests() {

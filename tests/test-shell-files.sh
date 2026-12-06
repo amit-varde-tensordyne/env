@@ -225,6 +225,19 @@ check "a record splits into dialect and path on the first space only" \
 check "a bad argument is refused with exit 2" \
     "$("$SCRIPT" --no-such-flag >/dev/null 2>&1; [ "$?" -eq 2 ] && echo 0 || echo 1)"
 
+# The lint invocation lives in this script. CI and the release gate call
+# --lint, so neither of them still carries the shellcheck flags.
+check "CI calls --lint" \
+    "$(grep -q 'shell-files.sh --lint' "$REPO/.github/workflows/ci.yml" && echo 0 || echo 1)"
+check "the release gate calls --lint" \
+    "$(grep -q 'shell-files.sh\" --lint' "$REPO/create_release.sh" && echo 0 || echo 1)"
+check "the shellcheck flags live in shell-files.sh" \
+    "$(grep -q 'shellcheck --severity=error --external-sources' "$SCRIPT" && echo 0 || echo 1)"
+check "CI does not repeat the shellcheck flags" \
+    "$(grep -q 'shellcheck --severity=error' "$REPO/.github/workflows/ci.yml" && echo 1 || echo 0)"
+check "the release gate does not repeat the shellcheck flags" \
+    "$(grep -q 'shellcheck --severity=error' "$REPO/create_release.sh" && echo 1 || echo 0)"
+
 echo
 echo "passed: $pass   failed: $fail"
 [ "$fail" -eq 0 ]

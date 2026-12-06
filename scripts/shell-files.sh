@@ -24,9 +24,14 @@
 # lint step carves anything out. There is deliberately no include list: a new
 # shell file registers itself by carrying one of the three markers above.
 #
-# Usage: scripts/shell-files.sh [-z]
+# Usage: scripts/shell-files.sh [-z | --lint]
 #   (no flags)  one "<dialect> <path>" record per line, for reading
 #   -z          the same records NUL-separated, for `read -r -d ''` in CI
+#   --lint      run the lint gate over that list: bash -n, then the
+#               error-severity external-sources check in the file's dialect.
+#               CI and create_release.sh both call this, so those flags live
+#               here and nowhere else. Exit 1 when the checker is missing,
+#               when fewer than 50 files are found, or when a file fails.
 #
 # A record is the dialect, one space, then the path. Paths come from
 # `git ls-files` and may contain anything at all, spaces and newlines included,
@@ -49,11 +54,13 @@ set -u
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 ZERO=0
+LINT=0
 case "${1:-}" in
     '')        ;;
     -z|--zero) ZERO=1 ;;
+    --lint)    LINT=1 ;;
     -h|--help) sed -n '2,46p' "$0"; exit 0 ;;
-    *)         echo "usage: scripts/shell-files.sh [-z]" >&2; exit 2 ;;
+    *)         echo "usage: scripts/shell-files.sh [-z | --lint]" >&2; exit 2 ;;
 esac
 
 # Files the lint steps must not touch, and why. Everything here is either not
@@ -126,15 +133,36 @@ dialect_of() { # path -> prints bash|sh|<directive dialect>
 
 cd "$ROOT" || exit 1
 
-# -z on both sides: a path may contain a newline, so neither git's output nor
-# ours can be split on one.
-git ls-files -z | while IFS= read -r -d '' f; do
+if [ "$LINT" -eq 1 ] && ! command -v shellcheck >/dev/null 2>&1; then
+    echo "shellcheck is not installed, so the lint gate cannot run." >&2
+    exit 1
+fi
+
+# Process substitution, not a pipe: a pipe would run the loop in a subshell
+# and a failing shellcheck could not fail the script. -z on both sides because
+# a path may contain a newline.
+rc=0
+n=0
+while IFS= read -r -d '' f; do
     [ -f "$f" ] || continue
     is_excluded "$f" && continue
     dialect="$(dialect_of "$f")" || continue
-    if [ "$ZERO" -eq 1 ]; then
+    if [ "$LINT" -eq 1 ]; then
+        n=$((n + 1))
+        bash -n "$f" || { echo "bash -n failed: $f" >&2; rc=1; }
+        shellcheck --severity=error --external-sources --shell="$dialect" "$f" || rc=1
+    elif [ "$ZERO" -eq 1 ]; then
         printf '%s %s\0' "$dialect" "$f"
     else
         printf '%s %s\n' "$dialect" "$f"
     fi
-done
+done < <(git ls-files -z)
+
+if [ "$LINT" -eq 1 ]; then
+    if [ "$n" -lt 50 ]; then
+        echo "scripts/shell-files.sh found only $n shell file(s); it is broken" >&2
+        exit 1
+    fi
+    [ "$rc" -eq 0 ] && echo "bash -n and shellcheck clean over $n shell files"
+    exit "$rc"
+fi
