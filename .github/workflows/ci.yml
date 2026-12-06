@@ -207,13 +207,12 @@ jobs:
       - name: create_release.sh gates, refusals and resume
         run: ./tests/test-create-release.sh
 
-      # create_release.sh carries copies of the bump and notes-grouping blocks
-      # from `gu release`, because the skills are linked into ~/.claude without
-      # this checkout and cannot source lib/. Same trade as bootstrap.sh, same
-      # guard: the copies must not drift, or the two would suggest different
-      # versions for one set of pull requests.
-      - name: create_release.sh is in step with gu release
-        run: ./tests/test-release-notes-drift.sh
+      # gu release and create_release.sh both source release-notes.bash, so a
+      # suggestion and the notes on the tag are one answer: the bump, the
+      # grouping, the first version and the tag prefix. This runs that module
+      # and checks neither caller grew a private copy back.
+      - name: release notes come from one module
+        run: ./tests/test-release-notes.sh
 
       # An overlay repo pins this one as a submodule at a release tag.
       # `pin-env-repo.sh verify` is the audit that the committed gitlink really

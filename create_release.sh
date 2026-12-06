@@ -113,6 +113,8 @@ source "$_REL_DIR/lib/common.bash"
 source "$_REL_DIR/lib/scan-patterns.bash"
 # shellcheck source=lib/release-conf.bash
 source "$_REL_DIR/lib/release-conf.bash"
+# shellcheck source=claude/skills/gu-common/release-notes.bash
+source "$_REL_DIR/claude/skills/gu-common/release-notes.bash"
 handle_help "$@"
 
 # confirm(), ask() and step() read these with no default, and setup_env_main -
@@ -792,29 +794,14 @@ merged_rows() {
     printf '%s\n' "$subjects" | sed 's/^/-|/; s/$/|/'
 }
 
-# next_version ROWS -> the version the rows imply, from the last tag
+# next_version ROWS -> the version the rows imply, from the last tag.
+# The bump, the first release, and the prefix all live in release-notes.bash,
+# which `gu release` sources too.
 next_version() {
-    local prs="$1" v M m p
-    # >>> release-bump, copied from claude/skills/gu-common/cmd/release.sh (tests/test-release-notes-drift.sh) >>>
-    local bump=patch
-    printf '%s\n' "$prs" | grep -qiE '\|[a-z]+(\([^)]*\))?!:|BREAKING|\|.*breaking' && bump=major
-    [ "$bump" = patch ] && printf '%s\n' "$prs" | grep -qiE '^[^|]*\|(feat|add|new)|\|.*(feature|enhancement)' && bump=minor
-    # <<< release-bump <<<
-    if [ -z "$LAST_TAG" ]; then
-        # The baseline is a deliberate choice in release.yaml, not whatever the
-        # bump rules make of an empty history.
-        printf '%s %s' "$FIRST_VERSION" "first release"
-        return 0
-    fi
-    v="$(normalize_version "$LAST_TAG")" || die "the last tag $LAST_TAG is not ${TAG_PREFIX}X.Y.Z, so the next version cannot be worked out. Pass --version."
-    M="${v%%.*}"; p="${v##*.}"; m="${v#*.}"; m="${m%%.*}"
-    case "$M$m$p" in *[!0-9]*|"") die "the last tag $LAST_TAG is not SemVer; pass --version" ;; esac
-    case "$bump" in
-        major) M=$((M + 1)); m=0; p=0 ;;
-        minor) m=$((m + 1)); p=0 ;;
-        *)     p=$((p + 1)) ;;
-    esac
-    printf '%s.%s.%s %s' "$M" "$m" "$p" "$bump"
+    local prs="$1" out
+    out="$(release_notes_next "$LAST_TAG" "$TAG_PREFIX" "$FIRST_VERSION" "$prs")" \
+        || die "the last tag $LAST_TAG is not ${TAG_PREFIX}X.Y.Z, so the next version cannot be worked out. Pass --version."
+    printf '%s' "$out"
 }
 
 ROWS=""
@@ -853,15 +840,7 @@ NOTES="$NOTES_DIR/notes-$TAG.md"
 MSG="$NOTES_DIR/msg-$TAG.txt"
 
 write_notes() {
-    local prs="$1"
-    # >>> release-notes, copied from claude/skills/gu-common/cmd/release.sh (tests/test-release-notes-drift.sh) >>>
-    printf '%s\n' "$prs" | awk -F'|' '
-      { t=$2; n=($1=="-")?"":" (#"$1")"; s=tolower($2); lb=tolower($3)
-        if (lb ~ /breaking/ || s ~ /^[a-z]+(\([^)]*\))?!:|breaking/) b=b"- "t n"\n";
-        else if (lb ~ /feature|enhancement/ || s ~ /^(feat|add|new|introduce)/) f=f"- "t n"\n";
-        else if (lb ~ /bug/ || s ~ /^(fix|revert)/) x=x"- "t n"\n"; else o=o"- "t n"\n" }
-      END { if(b)printf "## Breaking\n%s",b; if(f)printf "## Features\n%s",f; if(x)printf "## Fixes\n%s",x; if(o)printf "## Other\n%s",o }'
-    # <<< release-notes <<<
+    release_notes_render "$1"
 }
 
 # The notes are public the moment the release is. Check them against the same

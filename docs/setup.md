@@ -335,10 +335,10 @@ Swap `shellcheck ...` for `bash -n "${rec#* }"` to run the other gate.
   gate binds the exact commit (green for a *different* commit is refused), `-y`
   stops before the push without `--allow-push`, and a re-run after a
   half-finished release creates only the missing piece
-- `tests/test-release-notes-drift.sh` — the bump and notes-grouping blocks
-  `create_release.sh` copies from `gu release` have not drifted, so the two
-  cannot suggest different versions for one set of pull requests. Same guard
-  `check-helper-drift.sh` gives `bootstrap.sh`, for the same reason
+- `tests/test-release-notes.sh` — `gu release` and `create_release.sh`
+  both source `release-notes.bash`, so the bump, the grouping, the first
+  version and the tag prefix are one answer, and neither caller still carries
+  a private copy of the notes
 - `tests/test-pin-env-repo.sh` — `bin/pin-env-repo.sh` add/status/list/move and
   the `verify` audit, against a bare origin with two annotated releases and one
   lightweight tag: a pin moved off a release, a forged gitlink and a
