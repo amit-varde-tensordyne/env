@@ -17,8 +17,9 @@
 #                           DIR is not a checkout.
 #   path_is_linked_worktree PATH
 #                           Exit 0 when PATH lives in a linked worktree (not
-#                           the main checkout). Exit 1 when it is the main
-#                           checkout, or when git cannot say.
+#                           the main checkout), or when PATH is gone and still
+#                           names this repo's .claude/worktrees spelling. Exit 1
+#                           when it is the main checkout, or when git cannot say.
 #
 # =============================================================================
 
@@ -31,10 +32,30 @@ path_is_linked_worktree() {
     local target="$1" start top main
     [ -n "$target" ] || return 1
     if [ -d "$target" ]; then start="$target"; else start="$(dirname "$target")"; fi
-    [ -d "$start" ] || return 1
-    top="$(git -C "$start" rev-parse --show-toplevel 2>/dev/null)" || return 1
-    main="$(main_checkout_path "$top")"
-    [ -n "$main" ] && [ -d "$main" ] || return 1
-    [ "$(cd "$main" 2>/dev/null && pwd -P)" = "$(cd "$top" 2>/dev/null && pwd -P)" ] && return 1
-    return 0
+    # A removed worktree leaves no directory. Walk up to one git can still see.
+    while [ ! -d "$start" ]; do
+        case "$start" in
+            /|.|'') break ;;
+        esac
+        start="$(dirname "$start")"
+    done
+    if [ -d "$start" ]; then
+        top="$(git -C "$start" rev-parse --show-toplevel 2>/dev/null)" || top=""
+        if [ -n "$top" ]; then
+            main="$(main_checkout_path "$top")"
+            if [ -n "$main" ] && [ -d "$main" ] \
+               && [ "$(cd "$main" 2>/dev/null && pwd -P)" != "$(cd "$top" 2>/dev/null && pwd -P)" ]; then
+                return 0
+            fi
+        fi
+    fi
+    # git drops a worktree from its list the moment it is removed, so a dangling
+    # link has no record left to ask about. This repo creates those worktrees
+    # under .claude/worktrees, and that spelling is what the link still holds.
+    if [ ! -e "$target" ]; then
+        case "$target" in
+            */.claude/worktrees/*) return 0 ;;
+        esac
+    fi
+    return 1
 }

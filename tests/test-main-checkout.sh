@@ -42,6 +42,14 @@ check "a file in the main checkout is not linked" '! path_is_linked_worktree "$T
 check "main_checkout_path of the side is the main" \
     '[ "$(cd "$(main_checkout_path "$T/cursor-style")" && pwd -P)" = "$(cd "$T/main" && pwd -P)" ]'
 
+# git forgets a worktree as soon as it is removed. A link into this repo's
+# spelling still has to count, which is what env-doctor sees after cleanup.
+mkdir -p "$T/main/.claude/worktrees"
+git -C "$T/main" worktree add -q "$T/main/.claude/worktrees/gone" -b gone
+git -C "$T/main" worktree remove --force "$T/main/.claude/worktrees/gone"
+check "a removed .claude/worktrees path is still linked" \
+    'path_is_linked_worktree "$T/main/.claude/worktrees/gone/claude/skills/gu-common"'
+
 # common.bash keeps the caller's spelling when DIR is already the main checkout.
 # shellcheck source=../lib/common.bash
 source "$REPO/lib/common.bash"
