@@ -603,6 +603,6 @@ create-work-shortcuts --prune      # drop shortcuts whose directory is gone
 ## Releasing
 
 Cutting a release of this repo, and pinning one from another repo, are in
-[Releases](release.md). A release changes no tracked file: git tags are the
-only version source of truth here, so nothing on this page needs to move when
-one is cut.
+[Releases](release.md). Cutting a release opens one pull request that updates
+`CHANGELOG.md`, merges it once the checks are green, and tags that commit.
+The tag is what another repo pins.

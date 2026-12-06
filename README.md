@@ -56,10 +56,11 @@ Nothing moves from `_review/` into the repo on its own: you read it and decide.
 [Privacy](docs/privacy.md) covers the whole flow, including keys and encrypted
 host config.
 
-**Cut a release** — `./create_release.sh`. Git tags are the only version here:
-no `VERSION` file and no bump commit. Another repo pins a release by keeping
-this one as a git submodule at the tag, and audits that pin with
-`pin-env-repo.sh verify`. See [Releases](docs/release.md).
+**Cut a release** — `./create_release.sh`. It opens one pull request,
+`Release vX.Y.Z`, updates `CHANGELOG.md`, merges when the checks are green,
+then tags that commit. Another repo pins the tag by keeping this one as a
+git submodule, and audits that pin with `pin-env-repo.sh verify`. See
+[Releases](docs/release.md).
 
 ## Docs
 
@@ -88,7 +89,7 @@ this one as a git submodule at the tag, and audits that pin with
 | `env.conf` | Where the repo lives (`ENV_REPO`, `ENV_BRANCH`, `ENV_UPSTREAM`): the one place to change when you fork |
 | `bootstrap.sh` | Entry point: asks for `WORK`, fetches the repo, runs `setup-env.sh` |
 | `setup-env.sh` | The installer: pre-commit hook, shell rc, SSH, Claude Code, Cursor, dotfiles, tools and shortcuts |
-| `create_release.sh` | Cut a release: every gate (secret scan, lint, CI on the exact commit), then an annotated tag and a GitHub release ([Releases](docs/release.md)) |
+| `create_release.sh` | Cut a release: gates, a `Release vX.Y.Z` pull request that updates `CHANGELOG.md`, then an annotated tag and a GitHub release ([Releases](docs/release.md)) |
 | `gh/` | GitHub repo settings as config: `branchset_rules.yaml` (the rulesets), `pr_templates.yaml` and the `pull_request_*_template.md` files ([GitHub repo settings](docs/github.md)) |
 | `release.yaml` | Release and pin settings: tag prefix, first version, the workflow that gates a tag, and the default submodule path for a consumer repo |
 | `tools/` | `install.sh` orchestrator + `install_<name>.sh` per tool (macOS and Linux), each able to install, update or reinstall; shell: `env-install`, `pydev-install`. `gh_ruleset.sh` and `gh_pr_template.sh` live here too but install nothing on this machine: they apply [GitHub repo settings](docs/github.md) to a repo. `install_aihero_scripts.sh` is the same kind of outsider: it installs five AI Hero skills into another repo, not onto this machine ([Tools](docs/setup.md#tools)) |

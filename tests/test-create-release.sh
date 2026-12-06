@@ -124,7 +124,98 @@ case "${1:-}" in
       *) exit 1 ;;
     esac
     ;;
-  pr) cat "$D/prs" ;;
+  pr)
+    pr_num() {
+      local a
+      for a in "$@"; do
+        case "$a" in ''|*[!0-9]*) ;; *) printf '%s' "$a"; return ;; esac
+      done
+    }
+    case "${2:-}" in
+      list)
+        case " $* " in
+          *" --state open "*|*" --state=open "*) cat "$D/open" ;;
+          *) cat "$D/prs" ;;
+        esac
+        ;;
+      view)
+        case " $* " in
+          *statusCheckRollup*)
+            if [ -s "$D/checks" ]; then cat "$D/checks"; else
+              printf '%s\n' \
+                "secret and PII scan	COMPLETED	SUCCESS" \
+                "shell syntax and shellcheck	COMPLETED	SUCCESS" \
+                "tests (ubuntu-latest)	COMPLETED	SUCCESS" \
+                "tests (macos-latest)	COMPLETED	SUCCESS"
+            fi
+            if [ -f "$D/checks.next" ]; then mv -f "$D/checks.next" "$D/checks"; fi
+            ;;
+          *)
+            n="$(pr_num "$@")"
+            [ -n "$n" ] || exit 1
+            awk -F'|' -v n="$n" -v d="$D/body" '
+              function esc(p,    line, out, nr) {
+                out = ""; nr = 0
+                while ((getline line < p) > 0) {
+                  if (nr++) out = out "\\n"
+                  out = out line
+                }
+                close(p)
+                return out
+              }
+              $1 == n {
+                b = esc(d "/" n)
+                us = sprintf("%c", 31)
+                if (NF >= 5)
+                  printf "%s%s%s%s%s%s%s%shttps://example.invalid/pull/%s%s2026-01-02T00:00:00Z%s%s%s%s\n", $1, us, $2, us, $4, us, $5, us, $1, us, us, "", us, b
+                else
+                  printf "%s%s%s%sMERGED%smain%shttps://example.invalid/pull/%s%s2026-01-02T00:00:00Z%s%s%s%s\n", $1, us, $2, us, us, us, $1, us, us, $3, us, b
+                found = 1
+                exit
+              }
+              END { if (!found) exit 1 }
+            ' "$D/created" "$D/prs"
+            ;;
+        esac
+        ;;
+      create)
+        n=1
+        [ -s "$D/created" ] && n="$(awk 'END { print NR + 1 }' "$D/created")"
+        n=$((100 + n))
+        title="Release"; head=""; prev=""
+        for a in "$@"; do
+          [ "$prev" = "--title" ] && title="$a"
+          [ "$prev" = "--head" ] && head="$a"
+          prev="$a"
+        done
+        printf '%s|%s|%s|OPEN|main\n' "$n" "$title" "$head" >> "$D/created"
+        printf '%s|%s|%s\n' "$n" "$title" "$head" >> "$D/open"
+        printf 'https://example.invalid/pull/%s\n' "$n"
+        ;;
+      merge)
+        n="$(pr_num "$@")"
+        origin="${RELEASE_ORIGIN:-}"
+        [ -n "$origin" ] || { echo "fake gh: RELEASE_ORIGIN is unset" >&2; exit 1; }
+        wt="$(mktemp -d)"
+        git clone -q "$origin" "$wt"
+        git -C "$wt" checkout -q main
+        branch="$(git -C "$wt" for-each-ref --format='%(refname:short)' 'refs/remotes/origin/release/*' | head -1)"
+        [ -n "$branch" ] || { echo "fake gh: no release branch on origin" >&2; rm -rf "$wt"; exit 1; }
+        GIT_EDITOR=true git -C "$wt" merge -q --no-ff "$branch" -m "Merge pull request #$n"
+        git -C "$wt" push -q origin HEAD:main
+        sha="$(git -C "$wt" rev-parse HEAD)"
+        printf 'ci\t%s\tcompleted\tsuccess\thttps://example.invalid/run/merged\n' "$sha" >> "$D/runs"
+        rm -rf "$wt"
+        if [ -f "$D/open" ]; then
+          awk -F'|' -v n="$n" '$1 != n' "$D/open" > "$D/open.tmp" && mv "$D/open.tmp" "$D/open"
+        fi
+        if [ -f "$D/created" ]; then
+          awk -F'|' -v n="$n" 'BEGIN { OFS = "|" } $1 == n { $4 = "MERGED" } { print }' "$D/created" > "$D/created.tmp" && mv "$D/created.tmp" "$D/created"
+        fi
+        ;;
+      *) cat "$D/prs" ;;
+    esac
+    ;;
   release)
     case "${2:-}" in
       view)   grep -qxF -- "${3:-}" "$D/releases" || exit 1
@@ -140,6 +231,7 @@ esac
 GH_EOF
 chmod +x "$T/bin/gh"
 export GH_HOME="$T/gh"
+export RELEASE_ORIGIN="$T/origin.git"
 export PATH="$T/bin:$PATH"
 
 # ---- the fixture repo -------------------------------------------------------
@@ -177,6 +269,14 @@ fresh() {
   : > "$T/gh.calls"; : > "$T/gh/runs"; : > "$T/gh/releases"; : > "$T/gh/fail"; : > "$T/gh/suites"
   rm -f "$T/gh/runs.next"      # no scripted transition unless a check queues one
   : > "$T/gh/prs"      # reset like the rest: a section must say what merged
+  : > "$T/gh/open"; : > "$T/gh/created"
+  rm -rf "$T/gh/body"; mkdir -p "$T/gh/body"
+  rm -f "$T/gh/checks.next"
+  printf '%s\n' \
+    "secret and PII scan	COMPLETED	SUCCESS" \
+    "shell syntax and shellcheck	COMPLETED	SUCCESS" \
+    "tests (ubuntu-latest)	COMPLETED	SUCCESS" \
+    "tests (macos-latest)	COMPLETED	SUCCESS" > "$T/gh/checks"
 }
 # push_here: commit everything in the clone and push, so it stays in sync
 push_here() { ( cd "$WORK" && git add -A && git commit -q -m "$1" && git push -q origin main ); }
@@ -639,6 +739,84 @@ else
           '[ "$rc" -ne 0 ] && contains "$out" "shellcheck is not installed"'
 fi
 check "and nothing was tagged"          '[ -z "$(local_tags)" ]'
+
+echo "the release pull request"
+fresh || exit 1; green
+mkdir -p "$T/gh/body"
+printf '%s\n' '## Summary' '- Add the installer.' > "$T/gh/body/26"
+printf '26|feat: install the skills|\n' > "$T/gh/prs"
+out="$(rel $FAST -n)"; rc=$?
+check "dry-run exits 0"                 '[ "$rc" -eq 0 ]'
+check "the changelog names the pull request, its link and its date" \
+      'contains "$out" "feat: install the skills #26 https://example.invalid/pull/26 2026-01-02"'
+check "and copies the Summary"         'contains "$out" "Add the installer."'
+check "under Features"                  'contains "$out" "### Features"'
+check "dry-run does not open a pull request" '! called "pr create"'
+check "and does not push a release branch" \
+      '! git ls-remote --heads "$BARE" | grep -q "refs/heads/release/"'
+
+fresh || exit 1; green
+git -C "$WORK" tag -a v1.2.3 -m v1.2.3 && git -C "$WORK" push -q origin v1.2.3
+printf '%s\n' '31|feat: later|' '8|fix: chosen|' > "$T/gh/prs"
+out="$(rel $FAST -n --pr 8)"
+check "--pr uses only the named pull request" 'contains "$out" "version 1.2.4 (patch)"'
+out="$(rel $FAST -n --pr 99)"; rc=$?
+check "an unknown pull request is refused" '[ "$rc" -ne 0 ] && contains "$out" "cannot read pull request #99"'
+check "and nothing was tagged for it"    '[ "$(local_tags)" = "v1.2.3 " ]'
+
+fresh || exit 1; green
+git -C "$WORK" tag -a v1.2.3 -m v1.2.3 && git -C "$WORK" push -q origin v1.2.3
+printf '%s\n' '31|fix: later|' '30|Release v1.2.3|' '9|feat: earlier|' > "$T/gh/prs"
+out="$(rel $FAST -n)"
+check "pull requests before the last release pull request are not in this one" \
+      'contains "$out" "version 1.2.4 (patch)"'
+printf '%s\n' '31|fix: later|' '30|Release v9.9.9|' > "$T/gh/prs"
+out="$(rel $FAST -n)"; rc=$?
+check "a release pull request that disagrees with the tag is refused" \
+      '[ "$rc" -ne 0 ] && contains "$out" "name different versions"'
+
+fresh || exit 1; green
+printf '2|feat: a feature|\n' > "$T/gh/prs"
+printf '%s\t%s\t%s\n' \
+  "secret and PII scan" "COMPLETED" "SUCCESS" \
+  "shell syntax and shellcheck" "COMPLETED" "SUCCESS" \
+  "tests (ubuntu-latest)" "COMPLETED" "SUCCESS" \
+  "tests (macos-latest)" "COMPLETED" "SUCCESS" > "$T/gh/checks.next"
+printf '%s\t%s\t%s\n' \
+  "secret and PII scan" "IN_PROGRESS" "-" \
+  "shell syntax and shellcheck" "COMPLETED" "SUCCESS" \
+  "tests (ubuntu-latest)" "COMPLETED" "SUCCESS" \
+  "tests (macos-latest)" "COMPLETED" "SUCCESS" > "$T/gh/checks"
+forget_calls
+out="$(rel_wait 60 1 -y --skip-lint --skip-readme)"; rc=$?
+check "it waits until the checks finish" \
+      '[ "$rc" -eq 0 ] && contains "$out" "waiting for checks" && [ "$(call_count "statusCheckRollup")" -ge 2 ]'
+check "and then merges"                 'called "pr merge"'
+check "one pull request, titled Release v0.1.0" \
+      'contains "$out" "PR #101: Release v0.1.0" && [ "$(call_count "pr create")" -eq 1 ]'
+check "the merge commit carries the changelog" \
+      'git -C "$WORK" grep -q "^## v0.1.0$" v0.1.0 -- CHANGELOG.md'
+
+fresh || exit 1; green
+printf '2|feat: a feature|\n' > "$T/gh/prs"
+printf '%s\t%s\t%s\n' \
+  "secret and PII scan" "COMPLETED" "FAILURE" \
+  "shell syntax and shellcheck" "COMPLETED" "SUCCESS" \
+  "tests (ubuntu-latest)" "COMPLETED" "SUCCESS" \
+  "tests (macos-latest)" "COMPLETED" "SUCCESS" > "$T/gh/checks"
+out="$(rel $FAST)"; rc=$?
+check "a failed check stops the release" \
+      '[ "$rc" -ne 0 ] && contains "$out" "concluded FAILURE"'
+check "and does not merge or tag"      '! called "pr merge" && [ -z "$(local_tags)" ]'
+forget_calls
+printf '%s\t%s\t%s\n' \
+  "secret and PII scan" "COMPLETED" "SUCCESS" \
+  "shell syntax and shellcheck" "COMPLETED" "SUCCESS" \
+  "tests (ubuntu-latest)" "COMPLETED" "SUCCESS" \
+  "tests (macos-latest)" "COMPLETED" "SUCCESS" > "$T/gh/checks"
+out="$(rel $FAST)"; rc=$?
+check "a re-run merges the open pull request instead of opening another" \
+      '[ "$rc" -eq 0 ] && ! called "pr create" && called "pr merge"'
 
 echo "the script never forces anything"
 # Comment lines are excluded: the header explains what the script will not do,

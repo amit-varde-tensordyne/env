@@ -63,8 +63,10 @@ release:
   draft: false
   prerelease: false
 
-  # Where the release notes come from. "pr" lists the pull requests merged
-  # since the last tag; "commits" uses commit subjects, which is also the
+  # Where the release notes come from. "pr" lists the pull requests in this
+  # release: the ones named with --pr, or those merged after the last pull
+  # request titled "Release vX.Y.Z" (since the last tag, when there is no such
+  # pull request yet). "commits" uses commit subjects, which is also the
   # automatic fallback when gh cannot be reached.
   notes_from: pr
 
