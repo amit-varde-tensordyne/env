@@ -1,0 +1,40 @@
+# -----------------------------------------------------------------------------
+# File: .github/workflows/claude.yml
+# Description: Claude Code PR review for this repo. The logic lives in
+#              amit-varde/env/.github/workflows/claude-review.yml.
+# -----------------------------------------------------------------------------
+# Same file in every repo. Per repo, change only:
+#   * the secret: set ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN (QFormative:
+#     once, as an org secret; amit-varde and bazinga-labs: per repo)
+#   * extra_instructions, if the repo has no CLAUDE.md to carry its rules
+#   * roiq-app-demo: delete the two comment triggers below. Base44 syncs main
+#     both ways, and an "@claude fix it" push mid-build is the collision its
+#     CLAUDE.md warns about. Automatic review only.
+
+name: claude
+
+on:
+  pull_request:
+    types: [opened, ready_for_review, reopened]
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  id-token: write
+  actions: read
+
+jobs:
+  claude:
+    # Every comment on the repo fires this workflow; skip the ones not for Claude.
+    if: github.event_name == 'pull_request' || contains(github.event.comment.body, '@claude')
+    uses: amit-varde/env/.github/workflows/claude-review.yml@v0.2.0
+    with:
+      extra_instructions: ""
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
