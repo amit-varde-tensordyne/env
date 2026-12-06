@@ -20,6 +20,11 @@
 #   pull request, before the merge, before the tag, before the tag push, and
 #   before the GitHub release.
 #
+#   Untracked .agents/ and skills-lock.json (a local AI Hero install) are set
+#   aside for the worktree gate and put back before the release pull request,
+#   and also if the run stops earlier. Every other change still has to be
+#   committed or set aside by you. The script does not stash.
+#
 #   Pushing a tag is hard to undo, so the push is the point of no return and
 #   the one step -y cannot answer: an unattended run has to say --allow-push.
 #   Everything before it is reversible, and a re-run is idempotent - it works
@@ -330,6 +335,9 @@ info "$SLUG, releasing from $DEF"
 
 NOTES_DIR="$GIT_DIR_COMMON/env-release"
 mkdir -p "$NOTES_DIR" || die "cannot create $NOTES_DIR"
+# Restores a skill install set aside for the worktree gate, including when a
+# gate refuses or the run is interrupted. release_pr_flow restores earlier too.
+trap 'release_pr_restore_aside' EXIT
 
 # ---- tag facts --------------------------------------------------------------
 # normalize_version X -> X.Y.Z with no prefix, or empty when it is not a version
@@ -453,6 +461,28 @@ esac
 # ---- gates ------------------------------------------------------------------
 GATE_FAILS=""
 gate_fail() { err "$2"; GATE_FAILS="$GATE_FAILS $1"; }
+
+# Untracked .agents/ and skills-lock.json are the local AI Hero install, not
+# part of the commit being tagged. Move them under $NOTES_DIR (inside .git)
+# so the worktree gate does not see them. A tracked path is left where it is.
+# release_pr_restore_aside puts them back.
+aside_local_skills() {
+    local p dest dir
+    dir="$NOTES_DIR/aside"
+    mkdir -p "$dir" || die "cannot create $dir"
+    for p in .agents skills-lock.json; do
+        [ -e "$p" ] || continue
+        if git ls-files --error-unmatch -- "$p" >/dev/null 2>&1; then
+            continue
+        fi
+        dest="$dir/$p"
+        if [ -e "$dest" ]; then
+            die "cannot set $p aside: $dest already exists.
+       Nothing was tagged. Move it back yourself, or remove it, then re-run."
+        fi
+        mv -- "$p" "$dest" || die "cannot move $p aside to $dest"
+    done
+}
 
 gate_worktree() {
     local cur sha_local sha_remote dirty op
@@ -775,6 +805,7 @@ else
     if [ "$RESUME" = pr ]; then
         git checkout "$DEF" || die "cannot switch back to $DEF to resume PR #$PR_NUM"
     fi
+    aside_local_skills
     step "Worktree"
     gate_worktree
     [ -n "$SHA" ] || die "the worktree gate refused; nothing was created.${GATE_FAILS:+ (failed:${GATE_FAILS})}"
