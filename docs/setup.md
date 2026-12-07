@@ -341,6 +341,12 @@ shellcheck`, then:
   both source `release-notes.bash`, so the bump, the grouping, the first
   version and the tag prefix are one answer, and neither caller still carries
   a private copy of the notes
+- `tests/test-gu-release.sh` — the advisory `WARN` lines of `gu release`
+  against throwaway repos and a local bare origin, each checked both firing
+  and silent: `default-branch` (a `feature/*` default, `--target main` with a
+  `feature/*` `origin/HEAD`, a `develop` target, `master` as good as `main`)
+  and `no-ci` (a `.yml` or `.yaml` workflow on `origin/<target>`, not one only
+  in the working tree)
 - `tests/test-release-tag.sh` — `create_release.sh` and `pin-env-repo.sh`
   share the annotated-tag peel and the X.Y.Z filter
 - `tests/test-update-plan.sh` — the update plan decides the submodule depth

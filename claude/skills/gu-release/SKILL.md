@@ -14,9 +14,15 @@ Follow `~/.claude/skills/gu-common/CONVENTIONS.md`. `gu` = `bash ~/.claude/skill
    its own resume path, and the generic flow would skip both. Show `./create_release.sh -n` first.
 1. **Facts:** `gu release [repo] [--target B]` prints the last tag, commits since, the suggested version with the reason,
    and a notes draft grouped Breaking / Features / Fixes / Other. Also `gh release list --limit 5`.
+   `WARN <name>: <why>` lines are advisory; show each one to the user before step 2.
 2. **Version** (skip if given): `<suggested>` · the other SemVer bumps · `-rc.1` prerelease. Follow the repo's tag scheme.
 3. **Notes:** `Use the grouped draft` (show it, edited into one line per PR) · `GitHub --generate-notes` · `I'll write them`.
-4. **Check:** CI is green on the target (`gu ci --branch <target>`), and version files or the changelog are bumped if the repo keeps them.
+4. **Check:** CI is green on the target (`gu ci --branch <target>`), and the changelog is bumped if the repo keeps one.
+   Read the `WARN` lines from step 1:
+   - `WARN default-branch`: the repo's default branch is not `main`/`master`, or is a working branch
+     (`feature/*`, `claude/*`, `fix/*`). Recommend making `main` the default on GitHub first, and ask
+     before tagging anything else.
+   - `WARN no-ci`: there is no workflow, so nothing has checked the commit. Say so; `gu ci` has nothing to show.
 5. **Create:** `Draft release` · `Publish now` (notifies watchers and may trigger deploys) · `Tag only`.
    ```bash
    gh release create vX.Y.Z --target <target> --draft --title "vX.Y.Z" --notes-file notes.md   # or --generate-notes; --prerelease for rc

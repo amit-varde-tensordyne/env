@@ -195,6 +195,12 @@ jobs:
       - name: release notes come from one module
         run: ./tests/test-release-notes.sh
 
+      # gu release prints advisory WARN lines the /gu-release skill reads before
+      # tagging. Each one is checked firing on a repo that earns it and silent
+      # on one that does not, against throwaway repos and a local bare origin.
+      - name: gu release warnings
+        run: ./tests/test-gu-release.sh
+
       # create_release.sh and pin-env-repo.sh both ask release-tag.bash what a
       # published tag is, so the annotated-tag peel and the X.Y.Z filter are
       # not two awks.
