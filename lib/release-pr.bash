@@ -23,6 +23,8 @@
 #   release_pr_note_unfinished
 #                            set RESUME to pr or merged when a release pull
 #                            request is open, or merged and not yet tagged
+#   release_pr_record_jq     the gh --jq program that builds one pull request record
+#   release_pr_restore_aside put .agents and skills-lock.json back in the worktree
 #   release_pr_flow          open or resume the pull request, wait, merge
 #
 # =============================================================================
@@ -127,10 +129,19 @@ release_pr_keep_since() {
 # One record from `gh pr view`, fields separated by US:
 # number, title, state, base, url, mergedAt, labels, body.
 # Body newlines are the two characters \ and n.
+#
+# The parentheses around (.number|tostring) are load-bearing. In jq, | binds
+# tighter than the comma, so [.number|tostring, .title] is
+# .number | (tostring, .title): .title then indexes the number 27, and gh
+# reports "expected an object but got: number (27)".
+release_pr_record_jq() {
+    printf '%s' '[(.number|tostring), .title, .state, .baseRefName, .url, (.mergedAt // ""), ([.labels[].name]|join(",")), ((.body // "") | gsub("\n"; "\\n"))] | join("\u001f")'
+}
+
 release_pr_fetch() {
     local n="$1"
     gh pr view "$n" --repo "$SLUG" --json number,title,state,baseRefName,url,mergedAt,labels,body \
-        --jq '[.number|tostring, .title, .state, .baseRefName, .url, (.mergedAt // ""), ([.labels[].name]|join(",")), ((.body // "") | gsub("\n"; "\\n"))] | join("\u001f")'
+        --jq "$(release_pr_record_jq)"
 }
 
 release_pr_split() {
@@ -528,9 +539,30 @@ release_pr_open() {
     release_pr_merge "$num"
 }
 
+# Put back the untracked .agents/ and skills-lock.json that create_release.sh
+# moved to $NOTES_DIR/aside before the worktree gate. A path already in the
+# worktree is left alone, so the EXIT trap can call this after a call here.
+# Returns 1 when a move fails; the copies then stay in the aside directory.
+release_pr_restore_aside() {
+    local p dest dir
+    [ -n "${NOTES_DIR:-}" ] || return 0
+    dir="$NOTES_DIR/aside"
+    [ -d "$dir" ] || return 0
+    for p in .agents skills-lock.json; do
+        dest="$dir/$p"
+        [ -e "$dest" ] || continue
+        [ -e "$p" ] && continue
+        mv -- "$dest" "$p" || return 1
+    done
+    rmdir "$dir" 2>/dev/null || true
+    return 0
+}
+
 # Open the release pull request, or finish the one a previous run left open.
 # A tag that already exists (RESUME push or release) is not this step.
 release_pr_flow() {
+    release_pr_restore_aside || die "cannot move .agents and skills-lock.json back from $NOTES_DIR/aside.
+       They are still in that directory."
     [ "${GH_NEEDED:-1}" -eq 1 ] || return 0
     case "$RESUME" in
         pr)

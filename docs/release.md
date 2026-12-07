@@ -81,12 +81,18 @@ everything else that is wrong.
 
 | Gate | What it requires | Why |
 |---|---|---|
-| worktree | On `main`, clean, no operation in progress, exactly `origin/main` | A tag must name a commit everyone else can fetch. The script never stashes for you |
+| worktree | On `main`, clean, no operation in progress, exactly `origin/main` | A tag must name a commit everyone else can fetch. The script never stashes your changes |
 | scan | `bin/env-scan` clean | This repo is public. **There is no flag that skips this one** ([Privacy](privacy.md)) |
 | lint | `bash -n` and `shellcheck --severity=error` over `scripts/shell-files.sh` | Cheap, and it catches a break in the working tree that a CI run from an hour ago never saw |
 | gate guards | `check-helper-drift.sh` and `test-shell-files.sh` | The guards on the two gates above: without them a lint gate can go green while checking nothing |
 | ci | A completed, successful run of `release.workflow` for **the exact commit being tagged** — any of its runs, where it has several. A run that is queued or still going is **waited out**, for up to `release.ci_wait_seconds` (30 minutes) | CI is the test gate. It runs the suite on Linux *and* macOS, and a CI verdict binds the commit; a local run only binds your working tree on one OS |
 | readme | `gu readme` over `<last tag>..origin/main` | The README rule in the `gu-*` conventions. **Advisory**: it reports and asks, and a docs heuristic can never block a release |
+
+Untracked `.agents/` and `skills-lock.json` are the exception. They are a local
+AI Hero install, not part of the commit being tagged, so the script moves them
+aside for the worktree gate and puts them back before the release pull request.
+It also puts them back if the run stops earlier. Any other change still has to
+be committed or set aside by you.
 
 `--local-tests` adds the whole of `tests/` on top. It is off by default because
 CI already ran it on both platforms for this commit, and running it here is

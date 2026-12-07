@@ -353,6 +353,29 @@ out="$(rel $FAST)"; rc=$?
 check "an untracked file: refused"      '[ "$rc" -ne 0 ] && contains "$out" "not clean"'
 rm -f "$WORK/stray-file"
 
+fresh || exit 1; green
+mkdir -p "$WORK/.agents/skills"
+printf 'skill\n' > "$WORK/.agents/skills/SKILL.md"
+printf '{}\n' > "$WORK/skills-lock.json"
+printf '2|feat: a feature|\n' > "$T/gh/prs"
+out="$(rel $FAST -n)"; rc=$?
+check "a local skill install does not fail the worktree gate" \
+      '[ "$rc" -eq 0 ] && ! contains "$out" "not clean"'
+check "and both paths are back afterwards" \
+      '[ -f "$WORK/.agents/skills/SKILL.md" ] && [ -f "$WORK/skills-lock.json" ]'
+check "and they were not committed" \
+      '[ -z "$(git -C "$WORK" ls-files -- .agents skills-lock.json)" ]'
+
+fresh || exit 1; green
+mkdir -p "$WORK/.agents"
+printf 'keep\n' > "$WORK/.agents/keep"
+: > "$WORK/stray-file"
+out="$(rel $FAST)"; rc=$?
+check "another untracked file is still refused" \
+      '[ "$rc" -ne 0 ] && contains "$out" "not clean" && contains "$out" "stray-file"'
+check "and the skill install is back after the refusal" \
+      '[ -f "$WORK/.agents/keep" ] && ! contains "$out" ".agents"'
+
 fresh || exit 1
 git clone -q "$BARE" "$T/other"
 ( cd "$T/other" && printf 'later\n' >> README.md && git commit -q -am "moved on" && git push -q origin main )
@@ -739,6 +762,25 @@ else
           '[ "$rc" -ne 0 ] && contains "$out" "shellcheck is not installed"'
 fi
 check "and nothing was tagged"          '[ -z "$(local_tags)" ]'
+
+echo "the pull request record query"
+if ! command -v jq >/dev/null 2>&1; then
+    echo "  skip  jq is not installed"
+else
+    sample='{"number":27,"title":"feat: open a release pull request","state":"MERGED","baseRefName":"main","url":"https://example.invalid/pull/27","mergedAt":"2026-01-02T00:00:00Z","labels":[{"name":"feature"}],"body":"hello\nworld"}'
+    got="$(
+        # shellcheck source=../lib/release-pr.bash
+        source "$REPO/lib/release-pr.bash"
+        printf '%s\n' "$sample" | jq -er "$(release_pr_record_jq)" 2>&1
+    )"
+    rc=$?
+    out="$got"
+    num="${got%%$'\037'*}"
+    check "the record starts with the number, not an index of it" \
+          '[ "$rc" -eq 0 ] && [ "$num" = 27 ]'
+    check "and the title is read off the object" \
+          'contains "$got" "feat: open a release pull request"'
+fi
 
 echo "the release pull request"
 fresh || exit 1; green
