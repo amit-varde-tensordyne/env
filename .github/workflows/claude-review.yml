@@ -9,8 +9,14 @@
 # tag (vMM.NN.pp), so a change here reaches a repo only when its pin moves.
 #
 # Two jobs:
-#   review   automatic review when a PR is opened, leaves draft, or reopens
-#   respond  "@claude ..." in a PR or issue comment, from a trusted author only
+#   review   automatic review when a PR is opened, leaves draft, reopens, or
+#            (decided 2026-12-06: re-review every push) gets a new commit.
+#            Each new run cancels the previous one on the same PR.
+#   respond  "@claude ..." in a PR or issue comment, from a trusted author only.
+#            Has contents: write, so it can push commits a caller asks for; a
+#            caller that should stay review-only (decided for roiq-app-demo,
+#            which syncs both ways with Base44) omits the comment triggers
+#            instead of relying on this job to refuse.
 #
 # The rubric below is the one in claude/skills/gu-pr-review/SKILL.md. Keep the
 # two aligned: one is the local review, the other the CI review.
@@ -21,9 +27,9 @@ on:
   workflow_call:
     inputs:
       model:
-        description: "Model passed as --model. Empty uses the action's default."
+        description: "Model passed as --model. Decided 2026-12-06: Sonnet for every review, to keep a review on every push affordable. A caller overrides with its own model string; empty falls back to the action's default instead of sonnet."
         type: string
-        default: ""
+        default: "sonnet"
       extra_instructions:
         description: "Repo-specific review notes, appended to the prompt."
         type: string

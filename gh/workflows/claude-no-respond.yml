@@ -1,0 +1,37 @@
+# -----------------------------------------------------------------------------
+# File: .github/workflows/claude.yml
+# Description: Claude Code PR review for this repo, automatic review only. The
+#              logic lives in amit-varde/env/.github/workflows/claude-review.yml.
+# -----------------------------------------------------------------------------
+# For roiq-app-demo only (decided 2026-12-06): no @claude comment trigger, so
+# Claude never pushes a commit while Base44 is mid-sync (see that repo's
+# CLAUDE.md, "Two-way sync with Base44"). Everywhere else, use claude.yml.
+#
+# Per repo, change only:
+#   * the secret: CLAUDE_CODE_OAUTH_TOKEN (a subscription token, from
+#     `claude setup-token`)
+#   * extra_instructions, if the repo has no CLAUDE.md to carry its rules
+#
+# synchronize is in the trigger (decided 2026-12-06: re-review every push, not
+# on request). The reusable workflow's own concurrency group cancels a review
+# still running for an older push on the same PR.
+
+name: claude
+
+on:
+  pull_request:
+    types: [opened, ready_for_review, reopened, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: write
+  id-token: write
+
+jobs:
+  claude:
+    uses: amit-varde/env/.github/workflows/claude-review.yml@v0.2.0
+    with:
+      extra_instructions: ""
+    secrets:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
