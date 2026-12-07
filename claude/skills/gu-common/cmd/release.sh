@@ -28,6 +28,43 @@ release_warn_no_ci() {
     || echo "WARN no-ci: $2 has no .github/workflows/*.yml, so nothing checks the commit you would tag"
 }
 
+# release_version_files TOP REF -> "path=value", one per version file REF holds.
+# grep, sed and awk only: this runs on hosts whose newest python is 3.6, so no
+# toml or json module. The files, at the root unless shown:
+#   pyproject.toml [project].version     Cargo.toml [package].version
+#   package.json "version"               VERSION (its first line)
+#   __version__ in src/*/__init__.py or */__init__.py
+# A file that holds no version (an __init__.py without __version__, a
+# version.workspace = true) is left out rather than reported empty.
+release_version_files() {
+  local top="$1" ref="$2" f v
+  G "$top" ls-tree -r --name-only "$ref" \
+    | grep -E '^(pyproject\.toml|package\.json|Cargo\.toml|VERSION|src/[^/]+/__init__\.py|[^/]+/__init__\.py)$' \
+    | while IFS= read -r f; do
+        case "$f" in
+          pyproject.toml) v=$(G "$top" show "$ref:$f" | release_toml_version project) ;;
+          Cargo.toml)     v=$(G "$top" show "$ref:$f" | release_toml_version package) ;;
+          package.json)   v=$(G "$top" show "$ref:$f" | awk '
+                            match($0, /"version"[[:space:]]*:[[:space:]]*"[^"]*"/) {
+                              s = substr($0, RSTART, RLENGTH); sub(/^"version"[[:space:]]*:[[:space:]]*"/, "", s)
+                              sub(/"$/, "", s); print s; exit }') ;;
+          VERSION)        v=$(G "$top" show "$ref:$f" | sed -n '1{s/^[[:space:]]*//;s/[[:space:]]*$//;p;}') ;;
+          *)              v=$(G "$top" show "$ref:$f" | awk -v q="'" '
+                            /^__version__[[:space:]]*=/ && match($0, "\"[^\"]*\"|" q "[^" q "]*" q) {
+                              print substr($0, RSTART + 1, RLENGTH - 2); exit }') ;;
+        esac
+        [ -z "$v" ] || printf '%s=%s\n' "$f" "$v"
+      done
+}
+
+# release_toml_version SECTION < file -> the quoted version = "..." in [SECTION].
+release_toml_version() {
+  awk -v want="[$1]" -v q="'" '
+    /^[[:space:]]*\[/ { s = $0; gsub(/[[:space:]]/, "", s); sub(/\].*/, "]", s); in_s = (s == want); next }
+    in_s && /^[[:space:]]*version[[:space:]]*=/ && match($0, "\"[^\"]*\"|" q "[^" q "]*" q) {
+      print substr($0, RSTART + 1, RLENGTH - 2); exit }'
+}
+
 main() {
   local repo="" target="" a
   while [ $# -gt 0 ]; do case "$1" in --target) target="$2"; shift ;; *) repo="$1" ;; esac; shift; done
@@ -40,6 +77,11 @@ main() {
   kv recent-tags "$(git tag --sort=-creatordate | head -5 | tr '\n' ' ')"
   release_warn_default_branch "$top" "$target"
   release_warn_no_ci "$top" "origin/$target"
+  local vfiles nver
+  vfiles=$(release_version_files "$top" "origin/$target")
+  kv version-files "$( [ -n "$vfiles" ] && printf '%s\n' "$vfiles" | tr '\n' ' ' | sed 's/ $//' || echo none)"
+  nver=$(printf '%s\n' "$vfiles" | sed -n 's/^[^=]*=//p' | sort -u | grep -c .)
+  [ "$nver" -le 1 ] || echo "WARN version-mismatch: the version files disagree ($(printf '%s\n' "$vfiles" | tr '\n' ' ' | sed 's/ $//')). Make them one version before tagging"
   local range="origin/$target"; [ -n "$last" ] && range="$last..origin/$target"
   local subjects; subjects=$(git log --format='%s' --no-merges "$range")
   kv commits-since "$(printf '%s\n' "$subjects" | grep -c .)"
@@ -56,6 +98,8 @@ main() {
     ver="${suggested%% *}"
     reason="${suggested#* }"
     kv suggested "$prefix$ver ($reason)"
+    [ -z "$vfiles" ] || printf '%s\n' "$vfiles" | sed 's/^[^=]*=//' | grep -qxF "$ver" \
+      || echo "WARN version-not-bumped: no version file says $ver. Bump them to $ver, or tag the version they hold"
   else
     bump="$(release_notes_bump "$prs")"
     kv suggested "($bump) - last tag isn't ${prefix}X.Y.Z; ask"

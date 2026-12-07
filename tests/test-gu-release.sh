@@ -127,6 +127,61 @@ printf 'on: push\n' > "$WORK/local/.github/workflows/ci.yml"
 gu release local
 check "it reads origin/main, not the tree" "$(has "$OUT" "WARN no-ci")" "$OUT"
 
+echo "9. no version files: none, and no version warnings"
+mkrepo nover main "$CI"
+gu release nover
+check "it says none"                    "$(has "$OUT" "version-files: none")" "$OUT"
+check "  no version-mismatch"           "$(lacks "$OUT" "WARN version-mismatch")" "$OUT"
+check "  no version-not-bumped"         "$(lacks "$OUT" "WARN version-not-bumped")" "$OUT"
+
+echo "10. two files at 0.0.1 against a suggested v0.1.0"
+mkrepo py main "$CI" $'pyproject.toml=[project]\nname = "demo"\nversion = "0.0.1"' \
+  'src/demo/__init__.py=__version__ = "0.0.1"'
+gu release py
+check "it lists both files"             "$(has "$OUT" "version-files: pyproject.toml=0.0.1 src/demo/__init__.py=0.0.1")" "$OUT"
+check "  no version-mismatch"           "$(lacks "$OUT" "WARN version-mismatch")" "$OUT"
+check "  version-not-bumped fires"      "$(has "$OUT" "WARN version-not-bumped: no version file says 0.1.0")" "$OUT"
+
+echo "11. files that disagree"
+mkrepo mix main "$CI" $'pyproject.toml=[project]\nversion = "0.1.0"' $'package.json={\n  "name": "demo",\n  "version": "0.2.0"\n}'
+gu release mix
+check "version-mismatch fires"          "$(has "$OUT" "WARN version-mismatch: the version files disagree (package.json=0.2.0 pyproject.toml=0.1.0)")" "$OUT"
+check "  one of them is bumped"         "$(lacks "$OUT" "WARN version-not-bumped")" "$OUT"
+
+echo "12. every kind of file, read from its own section, all at 0.1.0"
+mkrepo all main "$CI" \
+  $'pyproject.toml=[tool.other]\nversion = "9.9.9"\n\n[project] # the one\nname = "demo"\nversion = \'0.1.0\'' \
+  $'Cargo.toml=[package]\nname = "demo"\nversion = "0.1.0"\n\n[dependencies.foo]\nversion = "9.9.9"' \
+  'package.json={"name":"demo","version":"0.1.0","engines":{"version":"9.9.9"}}' \
+  'VERSION=  0.1.0  ' \
+  "pkg/__init__.py=__version__ = '0.1.0'" \
+  'tests/__init__.py=' \
+  'deep/er/__init__.py=__version__ = "9.9.9"'
+gu release all
+check "it reads each from its section"  "$(has "$OUT" "version-files: Cargo.toml=0.1.0 VERSION=0.1.0 package.json=0.1.0 pkg/__init__.py=0.1.0 pyproject.toml=0.1.0")" "$OUT"
+check "  no version-mismatch"           "$(lacks "$OUT" "WARN version-mismatch")" "$OUT"
+check "  no version-not-bumped"         "$(lacks "$OUT" "WARN version-not-bumped")" "$OUT"
+check "  an __init__.py with no version is left out" "$(lacks "$OUT" "tests/__init__.py")" "$OUT"
+check "  two levels down is not read"   "$(lacks "$OUT" "deep/er")" "$OUT"
+
+echo "13. after a tag: a fix suggests a patch, and the files must follow"
+d="$WORK/py"
+sed -i.bak 's/0\.0\.1/0.1.0/' "$d/pyproject.toml" "$d/src/demo/__init__.py" && rm -f "$d"/*.bak "$d"/src/demo/*.bak
+git -C "$d" commit -qam "chore: bump to 0.1.0"
+git -C "$d" tag -a v0.1.0 -m v0.1.0
+printf 'x\n' > "$d/fix.txt"; git -C "$d" add fix.txt; git -C "$d" commit -qm "fix: a bug"
+git -C "$d" push -q origin main v0.1.0
+gu release py
+check "it suggests v0.1.1"              "$(has "$OUT" "suggested: v0.1.1")" "$OUT"
+check "  version-not-bumped fires"      "$(has "$OUT" "WARN version-not-bumped: no version file says 0.1.1")" "$OUT"
+sed -i.bak 's/0\.1\.0/0.1.1/' "$d/pyproject.toml" "$d/src/demo/__init__.py" && rm -f "$d"/*.bak "$d"/src/demo/*.bak
+git -C "$d" commit -qam "chore: bump to 0.1.1"
+gu release py
+check "a bump not pushed still warns"   "$(has "$OUT" "WARN version-not-bumped")" "$OUT"
+git -C "$d" push -q origin main
+gu release py
+check "  pushed, it is quiet"           "$(lacks "$OUT" "WARN version-not-bumped")" "$OUT"
+
 echo
 echo "passed: $pass  failed: $fail"
 [ "$fail" -eq 0 ]
