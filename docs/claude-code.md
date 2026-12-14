@@ -163,6 +163,7 @@ sandbox settings.
 
 | Area | What the repo configures |
 |---|---|
+| `permissions.defaultMode` | `plan`: every session starts in plan mode (Shift+Tab to leave; a local `settings.local.json` can override) |
 | `permissions.allow` | Read-only and normal `git` / `gh` workflows |
 | `permissions.ask` | Force-push, hard branch delete, destructive `gh api` |
 | `permissions.deny` | `.env`, keys, `~/.ssh`, `~/.aws`, `~/.gnupg` |

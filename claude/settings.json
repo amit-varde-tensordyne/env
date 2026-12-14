@@ -4,6 +4,7 @@
     "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "1"
   },
   "permissions": {
+    "defaultMode": "plan",
     "allow": [
       "Bash(git status *)",
       "Bash(git log *)",
